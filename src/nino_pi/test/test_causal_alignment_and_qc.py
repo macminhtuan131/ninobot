@@ -109,30 +109,6 @@ def test_grouped_session_splits_prevent_leakage_and_pin_heldout_to_test():
         assign_grouped_splits(sessions + [sessions[0]])
 
 
-def test_upgraded_gui_panels_expose_governance_and_status_banner():
-    pytest.importorskip('PyQt5')
-    from PyQt5 import QtWidgets as Q
-    from nino_pi.studio_panel import StudioPanel
-    from nino_pi.td3_parameter_panel import TD3ParameterPanel
-
-    app = Q.QApplication.instance() or Q.QApplication([])
-    p_param = TD3ParameterPanel()
-    s_panel = StudioPanel(lambda: {'host': 'pi@192.168.1.50', 'key': '~/.ssh/id_ed25519', 'domain': 0}, demo=True)
-    try:
-        assert p_param.tabs.count() == 2
-        assert p_param.check() is not None
-        assert 'search_bounds_check' in p_param.result.toPlainText()
-        assert 'BLOCKED' in p_param.governance_view.toPlainText()
-        p_param.stage_checks['observation_action_contract'].setChecked(True)
-        assert 'dynamics_model_sysid' in p_param.governance_view.toPlainText()
-
-        assert '0 motor publishers' in s_panel.status_banner.text()
-        s_panel.scenario.setCurrentIndex(s_panel.scenario.findData('heldout'))
-        assert 'TEST' in s_panel.scenario_guide.text()
-    finally:
-        p_param.close()
-        s_panel.close()
-        app.processEvents()
 
 
 def test_exporter_writes_causal_manifest_and_enforces_raw_guards(tmp_path, monkeypatch):

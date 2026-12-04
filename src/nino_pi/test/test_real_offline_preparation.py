@@ -105,12 +105,3 @@ def test_even_zero_torque_conflicts_with_declared_velocity_dataset(tmp_path,monk
     assert report['verdict']=='FAIL' and not report['td3_replay_eligible']
 
 
-def test_gui_export_prefers_separate_interpreter_without_running_it(tmp_path,monkeypatch):
-    from nino_pi.studio_runner import command
-    monkeypatch.setenv('NINO_REPO',str(tmp_path))
-    for directory in ('.venv/bin', '.venv-studio-export/bin'):
-        target=tmp_path/directory/'python';target.parent.mkdir(parents=True)
-        target.write_text('# fixture, not executed\n');target.chmod(0o700)
-    argv=command('export',dict(host='d@192.168.0.103',key='/unused/key'))
-    assert argv[0]==str(tmp_path/'.venv-studio-export/bin/python')
-    assert 'ssh' not in argv

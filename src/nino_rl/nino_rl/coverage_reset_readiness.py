@@ -21,7 +21,7 @@ def assess_zero_reset(drive, *, source_age_s, physically_quiet, maximum_age_s=.0
     if physically_quiet is not True:reasons.append('physical_settling_not_confirmed')
     if not isinstance(drive,dict):return dict(ready=False,reasons=reasons+['drive_diagnostics_missing'])
     if (not isinstance(source_age_s,(int,float)) or isinstance(source_age_s,bool)
-            or not math.isfinite(source_age_s) or not 0<=source_age_s<=maximum_age_s):
+            or not math.isfinite(source_age_s) or not -1e-8<=source_age_s<=maximum_age_s):
         reasons.append('drive_diagnostics_stale_future_or_unknown')
     have=drive.get('have_wheel_state')
     if not isinstance(have,(int,float)) or isinstance(have,bool) or have!=1.:

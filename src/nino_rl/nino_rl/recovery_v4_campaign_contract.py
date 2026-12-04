@@ -22,8 +22,8 @@ class CampaignRequest:
     families: tuple = ('clean',)
     transitions: int = 200000
     seed: int = 1511
-    checkpoint_every: int = 25000
-    checkpoint_keep: int = 10
+    checkpoint_every: int = 5000
+    checkpoint_keep: int = 2
     wall_seconds: int = 345600
     maximum_launches: int = 2000
     minimum_free_bytes: int = 4294967296
@@ -52,7 +52,7 @@ class CampaignRequest:
             raise ValueError('V4 releases clean and short_obstacle families only')
         value['families'] = tuple(families)
         request = cls(**value)
-        for key, low, high in (('transitions', 64, 200000), ('seed', 0, 2**31-1),
+        for key, low, high in (('transitions', 64, 1000000), ('seed', 0, 2**31-1),
                 ('checkpoint_every', 1, 200000), ('checkpoint_keep', 2, 32),
                 ('wall_seconds', 60, 604800), ('maximum_launches', 1, 4000),
                 ('minimum_free_bytes', 2**31, 2**50), ('raw_retention_bytes', 2**28, 2**40),
@@ -66,8 +66,8 @@ class CampaignRequest:
         if (not request.software_fixture and request.learning_starts != 1000
                 or request.software_fixture and request.learning_starts != 32):
             raise ValueError('Fixture warmup is 32; physical campaign warmup is 1000')
-        if request.checkpoint_keep < math.ceil(request.transitions/request.checkpoint_every)+2:
-            raise ValueError('Checkpoint retention must cover milestones and latest two')
+        if request.checkpoint_keep < 2:
+            raise ValueError('Checkpoint retention must keep at least two latest boundaries')
         if request.maximum_launches*400 < request.transitions:
             raise ValueError('Insufficient launch budget')
         return request
@@ -83,7 +83,7 @@ class CampaignRequest:
 def algorithm(request):
     return dict(name='TD3', actor_lr=load_config(CONFIG).learning_rate,
         critic_lr=load_config(CONFIG).learning_rate, gamma=.99, tau=.005,
-        batch_size=256, buffer_size=max(1000, request.transitions), learning_starts=request.learning_starts,
+        batch_size=256, buffer_size=min(200000, max(1000, request.transitions)), learning_starts=request.learning_starts,
         policy_delay=2, target_policy_noise=.2, target_noise_clip=.5, exploration_noise=.1,
         train_freq=1, gradient_steps=1, network_arch=[256, 256],
         learning_rate_semantics='one_shared_SB3_schedule')
@@ -143,6 +143,46 @@ def campaign_identity(request, ready):
         runtime=runtime_versions(), hardware_authorized=False, learned_benefit_verified=False)
 
 
+RESUME_OPERATION_FILES = frozenset('src/nino_rl/nino_rl/'+name+'.py' for name in (
+    'recovery_campaign', 'recovery_campaign_contract', 'recovery_v4_campaign',
+    'recovery_v4_campaign_contract', 'recovery_v4_studio_contract',
+    'factory_velocity_backend', 'studio_startup_repair', 'coverage_reset_readiness'))
+
+
+def resume_compatibility(parent, child):
+    for key in ('kind', 'checkpoint_kind', 'contract_id', 'controller_abi', 'profile', 'families', 'runtime'):
+        if parent.get(key) != child.get(key):
+            raise ValueError('V4 checkpoint identity differs on '+key+'; cannot resume')
+    for key in ('seed', 'software_fixture', 'learning_starts', 'episode_transition_limit'):
+        if parent['request'].get(key) != child['request'].get(key):
+            raise ValueError('V4 resume request semantics differ on '+key)
+    def bank(identity):
+        path = Path(identity['request']['prepared_root'])/'inputs/bank.json'
+        if sha(path) != identity['bank_sha256']:
+            raise ValueError('Resume bank changed after checkpoint')
+        value = read_json(path)
+        rows = []
+        for layout in value['layouts']:
+            row = {k: v for k, v in layout.items() if k not in ('world', 'meshes')}
+            row['meshes'] = sorted(layout['meshes'].values())
+            rows.append(row)
+        return {k: value[k] for k in ('config', 'envelope', 'v4_config', 'software_identity', 'sampling', 'splits')} | dict(layouts=rows)
+    if bank(parent) != bank(child):
+        raise ValueError('V4 resume terrain/task/reward bank differs')
+    def flatten(value, prefix=''):
+        if not isinstance(value, dict):
+            return {prefix: value}
+        return {p: v for k, item in value.items() for p, v in flatten(item, prefix+'/'+k).items()}
+    before, after = (flatten(identity['source_pins']) for identity in (parent, child))
+    changes = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+    for key in changes:
+        if '/src/' not in key or key[key.index('/src/')+1:] not in RESUME_OPERATION_FILES:
+            raise ValueError('V4 learning/physics source changed: '+key)
+    return dict(valid=True, operation_source_changes=changes,
+        parent_target=parent['request']['transitions'], target=child['request']['transitions'],
+        learning_semantics_unchanged=True)
+
+
 def inspect_checkpoint(path, *, expected_identity=None, require_resumable=True,
                        verify_files=True, check_runtime=True):
     root = Path(path).expanduser().resolve()
@@ -153,22 +193,24 @@ def inspect_checkpoint(path, *, expected_identity=None, require_resumable=True,
         raise ValueError('V4 checkpoint file set differs')
     identity, meta, state, qc, replay = (read_json(root/name) for name in
         ('identity.json', 'checkpoint.json', 'state.json', 'source_qc.json', 'replay_audit.json'))
-    if (identity.get('kind') != CAMPAIGN_KIND or meta.get('kind') != CHECKPOINT_KIND
-            or expected_identity is not None and identity != expected_identity):
-        raise ValueError('V4 checkpoint identity differs; v3 cannot resume')
+    if identity.get('kind') != CAMPAIGN_KIND or meta.get('kind') != CHECKPOINT_KIND:
+        raise ValueError('V4 checkpoint kind differs; v3 cannot resume')
+    if expected_identity is not None:
+        migration = resume_compatibility(identity, expected_identity)
     request = CampaignRequest.parse(identity['request'])
     n = state.get('transitions')
     if (type(n) is not int or not 0 <= n <= request.transitions or meta.get('global_steps') != n
-            or meta.get('replay_size') != n or replay != dict(valid=True, rows_verified=n)):
+            or meta.get('replay_size') != min(n, identity['profile']['buffer_size'])
+            or replay != dict(valid=True, rows_verified=n)):
         raise ValueError('V4 replay counters differ')
     eligible = (meta.get('qualified') is True and meta.get('episode_boundary') is True
         and meta.get('optimizer_boundary') is True and qc.get('valid') is True
         and len(state.get('completed', []))+len(state.get('censored', [])) == state.get('launch_attempts'))
     if meta.get('resumable') is not eligible or require_resumable and not eligible:
         raise ValueError('V4 diagnostic checkpoint is not resumable')
-    if check_runtime and identity.get('source_pins') != runner.sources():
+    if check_runtime and expected_identity is None and identity.get('source_pins') != runner.sources():
         raise ValueError('V4 checkpoint sources changed')
     return dict(path=str(root), identity=identity, checkpoint=meta, state=state,
         source_qc=qc, replay_audit=replay, manifest_sha256=sha(root/'manifest.json'),
-        global_steps=n, replay_size=n, critic_updates=meta['critic_updates'],
+        global_steps=n, replay_size=meta['replay_size'], critic_updates=meta['critic_updates'],
         actor_updates=meta['actor_updates'], family=request.families[0] if len(request.families) == 1 else None)

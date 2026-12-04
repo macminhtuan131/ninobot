@@ -1,0 +1,70 @@
+schema_version: 1
+contract_id: nino_recovery_2d_residual_v5_1_software_contract
+release: software_contract_only
+numeric_status: experimental_proposals_not_operational_thresholds
+projection:
+  max_speed_delta_m_s: 0.05
+  max_yaw_delta_rad_s: 0.40
+  wheel_speed_m_s: 0.45
+  forward_m_s: 0.40
+  yaw_rad_s: 1.00
+  nominal_yaw_rad_s: 0.55
+  wheel_acceleration_m_s2: 0.80
+  separation_m: 0.34273666
+  stop_fade_speed_m_s: 0.05
+  maximum_source_age_s: 0.04
+  maximum_command_age_s: 0.2
+  maximum_interval_s: 0.15
+  history_frames: 5
+mission:
+  route_length_m: 4.0
+  cruise_m_s: 0.2
+  startup_acceleration_m_s2: 0.1
+  approach_distance_m: 0.4
+  deadline_s: 40.0
+reward:
+  route_length_m: 4.0
+  corridor_m: 0.1
+  cross_scale_m: 0.05
+  heading_scale_rad: 0.5
+  speed_scale_m_s: 0.05
+  progress_weight: 1.0
+  cross_weight: 0.15
+  heading_weight: 0.15
+  speed_weight: 0.1
+  time_weight: 0.02
+  action_weight: 0.02
+  yaw_action_weight: 0.12
+  action_change_weight: 0.002
+  yaw_action_change_weight: 0.012
+  stability_weight: 0.01
+  success_bonus: 5.0
+  failure_penalty: 10.0
+  deadline_s: 40.0
+algorithm:
+  name: TD3
+  learning_rate: 0.0003
+curriculum:
+  maximum_stage: 0
+terrain:
+  tall_cable:
+    radius_m: [0.003, 0.007]
+    angle_rad: [-0.6981317, 0.6981317]
+    x_m: [0.9, 2.8]
+    half_length_m: 0.55
+  asym_pothole:
+    depth_m: [0.006, 0.015]
+    radius_m: [0.065, 0.095]
+    lateral_abs_m: [0.10, 0.20]
+    x_m: [0.9, 2.8]
+    mesh_spacing_m: 0.005
+  mixed:
+    cable_radius_m: [0.003, 0.006]
+    cable_angle_rad: [-0.6108652, 0.6108652]
+    pothole_depth_m: [0.006, 0.014]
+    pothole_radius_m: [0.065, 0.095]
+    pothole_lateral_abs_m: [0.10, 0.20]
+    first_x_m: [1.1, 1.5]
+    second_x_m: [2.25, 2.75]
+    half_length_m: 0.55
+    mesh_spacing_m: 0.005

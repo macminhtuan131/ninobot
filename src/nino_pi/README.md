@@ -30,28 +30,20 @@
 
 > **05/11 — stop-time transfer đã xong:** 6/6 lượt,840ticks,actor/optimizer0. Common cổ điển có RMSE v thấp hơn cả3 B0 trên native và hai GT-header grids; giữ candidate, chưa promote. [Kết quả](../../docs/NINO_SIM_STOP_TRANSFER_RESULT_2026-11-05.md). Tiếp: contract TD3/cổ điển cùng thông tin, chưa mở train mới.
 
-> **GUI train TD3:** smoke64, nhập timesteps, train/resume checkpoint, log/lỗi/kết quả và TensorBoard local. [Hướng dẫn](TD3_TRAINING_GUI.md).
 
-> **Hiện hành 04/11 — Studio v7:** mặc định là recorder chỉ đọc, MCAP/SQLite, telemetry, annotation, QC, export và profile TD3 có phiên bản. Xem [REAL_DATA_STUDIO.md](REAL_DATA_STUDIO.md). Commissioning/authority và các kết quả phía dưới giữ phạm vi lịch sử; Studio không tự chạy xe.
 
 # Nino trên Raspberry Pi 5 — navigation và teleop
 
+Nino Studio đã được gỡ. Xem [thu dữ liệu qua CLI](REAL_DATA_COLLECTION.md) và [chạy train Recovery v4](../../docs/RECOVERY_V4_PARALLEL_200K_2026-11-19.md).
+
 > **Cập nhật 04/11 — [History / Governor / TD3 / GUI v5](../../docs/NINO_RESIDUAL_IMPLEMENTATION_2026-11-04.md):** đã có environment chạy, optimizer smoke TD3/PPO, portable actor và kiểm ROS/Gazebo fixture. Xem tab **Xây project** để kiểm artifact hiện hành. Train nghiên cứu và learned residual trên robot vẫn chưa mở; dữ liệu thật chưa được thu thêm trong cập nhật này. Các mục có ngày trước bên dưới giữ bối cảnh lịch sử.
 
-> **GUI v4 hiện hành:** [Thu dữ liệu bằng nút bấm](GUIDED_COLLECTION.md), dùng firmware RC AUTO hiện có. Mở GUI → chuẩn bị → inventory → ZERO → record → explicit tiến → QC → observation → tải; không copy commands. [Hướng nghiên cứu](../../docs/NINO_RESEARCH_DIRECTION_2026-11-03.md). Navigation/authority hướng dẫn bên dưới là các nhánh riêng.
 
 **14/10/2026.** Bundle ROS 2 Jazzy cho Ubuntu 24.04 **64-bit/aarch64**.
 Chạy Nav2, keyboard/joystick teleop và SLAM trên thời gian thật. Không cần
 Gazebo, PyTorch, CUDA hay checkpoint RL. Đây là tầng navigation phía trên
 driver vật lý; bundle **không chứa driver CyberGear/CAN, IMU hoặc LiDAR**.
 Repository hiện chưa có backend CyberGear `ros2_control` cho robot thật.
-
-**GUI chuyển nguồn / ARM / DISARM (03/11/2026):** xem
-[CONTROL_MODES_GUI.md](CONTROL_MODES_GUI.md). Có tab chọn nguồn và tab thu
-đứng yên/zero/tiến–dừng/teleop, metadata, recorder và kiểm hash; Nav2 là
-observer, chưa có chức năng gửi goal. Có app laptop và firmware
-authority opt-in để chọn ROS không cần tay RC. Đã kiểm offline; chưa flash
-hoặc kiểm trên robot. Firmware RC cũ không thể đổi quyền chỉ bằng GUI.
 
 **Hiện trạng 28/10/2026:** đã có dữ liệu sensor/STM32/LiDAR thật được kiểm
 ngày 27/10; chưa có motion-response dataset đã xác minh. Xem
@@ -358,9 +350,3 @@ Nguồn thiết kế: [Nav2 velocity smoother Jazzy](https://docs.nav2.org/jazzy
 [Nav2 collision monitor](https://docs.nav2.org/jazzy/tutorials/general_tutorials/using_collision_monitor/using_collision_monitor/),
 [teleop_twist_keyboard ROS 2](https://github.com/ros-teleop/teleop_twist_keyboard/tree/ros2).
 Thông số và launch đã đối chiếu với package Jazzy cài trong workspace máy phát triển.
-# Hồ sơ tiến độ trong GUI v3
-
-`bash ~/ninorobot/src/nino_pi/scripts/mode_gui.sh --project` mở tab hồ sơ
-local: data đã/chưa thu, kết quả/thông số có nguồn, to-do và chất lượng
-Q0–Q4 theo claim. Không tự kết nối hoặc ARM. Xem
-[CONTROL_MODES_GUI.md](CONTROL_MODES_GUI.md) để biết giới hạn triển khai.

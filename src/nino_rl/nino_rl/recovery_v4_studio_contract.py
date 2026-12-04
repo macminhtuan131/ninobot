@@ -11,7 +11,7 @@ RESEARCH_PROFILE = "recovery_v4_research"
 OBSERVATION_DIM = 107
 ACTION_DIM = 1
 SMOKE_STEPS = 64
-MAX_TIMESTEPS = 200000
+MAX_TIMESTEPS = 1000000
 SCENARIOS = {"clean": "Sàn sạch · v4", "short_obstacle": "Gờ cứng chưa biết · v4"}
 
 
@@ -58,8 +58,8 @@ def canonical_request(request):
     request = validate_request(request)
     return dict(prepared_root=str(Path(request["prepared_root"]).expanduser().resolve()),
                 families=[request["scenario"]], transitions=request["timesteps"],
-                seed=request["seed"], checkpoint_every=request["checkpoint_every"] or 25000,
-                checkpoint_keep=10, wall_seconds=request["wall_minutes"] * 60,
+                seed=request["seed"], checkpoint_every=request["checkpoint_every"] or 5000,
+                checkpoint_keep=2, wall_seconds=request["wall_minutes"] * 60,
                 maximum_launches=2000, minimum_free_bytes=4294967296,
                 raw_retention_bytes=536870912, successful_raw_keep=2,
                 resume=request["resume"])

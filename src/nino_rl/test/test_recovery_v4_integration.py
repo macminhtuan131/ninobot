@@ -97,7 +97,7 @@ def test_v4_budget_and_fixture_identity_are_distinct(tmp_path):
     with pytest.raises(ValueError):
         CampaignRequest.parse(dict(prepared_root=str(tmp_path), learning_starts=32))
     with pytest.raises(ValueError):
-        CampaignRequest.parse(dict(prepared_root=str(tmp_path), checkpoint_keep=2))
+        CampaignRequest.parse(dict(prepared_root=str(tmp_path), checkpoint_keep=1))
 
 
 def test_bank_schedule_is_reproducible_and_cannot_leak_heldout():

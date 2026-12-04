@@ -127,39 +127,5 @@ def test_original_manifest_and_receipt_mismatch_blocks_new_cleanup(job):
         storage.prune_completed_job(job, apply=True)
 
 
-def test_gui_finished_job_cleanup_is_background_and_keeps_checkpoint(job):
-    from PyQt5 import QtWidgets as Q, QtTest
-    from nino_pi.td3_training_panel import TD3TrainingPanel
-    q = Q.QApplication.instance() or Q.QApplication([])
-    panel = TD3TrainingPanel(root=job.parent, observe_external=False)
-    panel.dashboard.auto_laya.setChecked(False)
-    assert panel.auto_cleanup.isChecked()
-    panel.cleanup_requested = True
-    panel.handle(dict(directory=str(job), closed=True, returncode=0))
-    assert panel.cleanup_worker is not None and panel.active
-    for _ in range(200):
-        q.processEvents()
-        QtTest.QTest.qWait(5)
-        if panel.cleanup_worker is None:
-            break
-    assert not panel.active and 'GiB' in panel.status.text()
-    assert (job / storage.RECEIPT).is_file()
-    assert (job / 'checkpoints/step_20000_final/model.zip').is_file()
-    assert not panel.runner.busy
-    panel.close()
-    q.processEvents()
 
 
-def test_gui_failed_job_keeps_raw_even_when_auto_cleanup_selected(job):
-    from PyQt5 import QtWidgets as Q
-    from nino_pi.td3_training_panel import TD3TrainingPanel
-    q = Q.QApplication.instance() or Q.QApplication([])
-    panel = TD3TrainingPanel(root=job.parent, observe_external=False)
-    panel.dashboard.auto_laya.setChecked(False)
-    panel.cleanup_requested = True
-    panel.handle(dict(directory=str(job), closed=True, returncode=1))
-    assert panel.cleanup_worker is None
-    assert not (job / storage.RECEIPT).exists()
-    assert (job / 'episodes/episode_0/backend/raw.jsonl').is_file()
-    panel.close()
-    q.processEvents()

@@ -73,7 +73,7 @@ class CampaignRequest:
             raise ValueError('Unsupported recovery campaign contract')
         if request.maximum_launches*400 < request.transitions:
             raise ValueError('Launch budget cannot supply the requested transition budget')
-        if request.checkpoint_keep < math.ceil(request.transitions/request.checkpoint_every)+2:
+        if request.checkpoint_keep != 2 and request.checkpoint_keep < math.ceil(request.transitions/request.checkpoint_every)+2:
             raise ValueError('Checkpoint retention must cover milestones and two latest boundaries')
         return request
 

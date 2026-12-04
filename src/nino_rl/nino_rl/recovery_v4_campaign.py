@@ -14,7 +14,7 @@ import numpy as np
 from . import recovery_runner as runner
 from .recovery_campaign import CampaignEnv, CampaignStop, CampaignOperations, train as learn, file_manifest
 from .recovery_v4_campaign_contract import (CAMPAIGN_KIND, CHECKPOINT_KIND, PHYSICAL_TERMINALS,
-    CampaignRequest, ReadyBank, algorithm, campaign_identity, inspect_checkpoint, require_ready)
+    CampaignRequest, ReadyBank, algorithm, campaign_identity, inspect_checkpoint, require_ready, resume_compatibility)
 from . import recovery_v4_runtime as runtime
 from .recovery_v4_environment import V4Env, governor_action
 from .recovery_v4_bank import prepare, require_bank, sample_layout
@@ -81,8 +81,12 @@ class V4CampaignEnv(CampaignEnv):
         record.mkdir(parents=True)
         self.current_trace = record/'environment_trace.jsonl'
         self.phase = 'failed'
-        self.inner = runtime.make_environment(self.config, layout, self.ready.bank['envelope'], self.backend, c)
-        observation, info = self.inner.reset(seed=layout['seed'])
+        try:
+            self.inner = runtime.make_environment(self.config, layout, self.ready.bank['envelope'], self.backend, c)
+            observation, info = self.inner.reset(seed=layout['seed'])
+        except BaseException:
+            self._abort_failed_startup(record)
+            raise
         save(self.out/(assignment.episode_id+'_reset.json'), dict(reset=info,
             assignment=self.current, private_layout=layout, environment_identity=self.inner.identity))
         save(self.out/'current_world.json', dict(world=layout['world'], world_sha256=layout['world_sha256'],
@@ -105,6 +109,11 @@ def run_train(request, out, *, stop_after=None):
         raise OSError('V4 campaign disk reserve unavailable')
     save(out/'request.json', request.state())
     save(out/'identity.json', identity)
+    if request.resume is not None:
+        parent = inspect_checkpoint(request.resume, check_runtime=False)
+        save(out/'resume_migration.json', dict(resume_compatibility(parent['identity'], identity),
+            parent_checkpoint=str(request.resume), parent_manifest_sha256=parent['manifest_sha256'],
+            starting_global_steps=parent['global_steps'], additional_steps=request.transitions-parent['global_steps']))
     env = V4CampaignEnv(out, request, ready)
     result = learn(out, request, ready, identity, env=env, stop_after=stop_after, operations=operations())
     save(out/'manifest.json', file_manifest(out))
@@ -120,7 +129,7 @@ def run_case(request, bank, layout, arm, out, *, checkpoint=None):
     model = None
     if arm == 'td3':
         from stable_baselines3 import TD3
-        candidate = inspect_checkpoint(checkpoint)
+        candidate = inspect_checkpoint(checkpoint, check_runtime=False)
         if candidate['identity']['controller_abi'] != env.adapter.identity:
             raise ValueError('Evaluation actor ABI mismatch')
         model = TD3.load(Path(checkpoint)/'model.zip', device='cpu')

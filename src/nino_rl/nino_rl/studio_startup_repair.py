@@ -44,16 +44,19 @@ class StudioStartupBackend(DriveReadinessBackend):
     def _rearm_startup_transport(self):
         from gz.msgs10.world_stats_pb2 import WorldStatistics
         from gz.msgs10.contacts_pb2 import Contacts
+        from gz.transport13 import Node as GNode, NodeOptions
         node=self.gz_node
         topics=[STATS]+['/nino/contact_lab/'+c for c in COMPONENTS]
-        for topic in topics:
-            if not node.unsubscribe(topic):
-                raise RuntimeError('Startup transport unsubscribe failed: '+topic)
-        if node.subscribe(WorldStatistics,STATS,self._stats) is False:
+        if node is not None:
+            for topic in topics:
+                try:node.unsubscribe(topic)
+                except Exception:pass
+        options=NodeOptions();options.partition=self.partition;self.gz_node=GNode(options)
+        if self.gz_node.subscribe(WorldStatistics,STATS,self._stats) is False:
             raise RuntimeError('Startup stats re-registration failed')
         for component in COMPONENTS:
             topic='/nino/contact_lab/'+component
-            if node.subscribe(Contacts,topic,lambda m,k=component:self._contact(k,m)) is False:
+            if self.gz_node.subscribe(Contacts,topic,lambda m,k=component:self._contact(k,m)) is False:
                 raise RuntimeError('Startup contact re-registration failed: '+component)
 
     def _check(self):

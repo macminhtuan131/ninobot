@@ -115,19 +115,3 @@ def test_local_index_keeps_raw_quality_separate(tmp_path):
     assert sessions(path)[0]['quality']=='WARN' and sessions(path)[0]['level']=='Q2'
 
 
-def test_studio_default_and_separate_recorder_controls():
-    pytest.importorskip('PyQt5')
-    from PyQt5 import QtWidgets as Q
-    from nino_pi.mode_gui import ModeWindow
-    app=Q.QApplication.instance() or Q.QApplication([])
-    w=ModeWindow(demo=True)
-    try:
-        assert w.acquisition_tabs.currentWidget() is w.studio
-        assert not w.studio.runner.busy and w.process is None
-        assert not w.studio.stop.isEnabled()
-        assert 'KHÔNG dừng robot' in w.studio.stop.text()
-        w.studio.primary.click();app.processEvents()
-        assert not w.studio.installed and not w.studio.ready and w.process is None
-        assert 'DEMO' in w.studio.detail.toPlainText()
-        assert w.research.parameters.check()
-    finally:w.close();app.processEvents()

@@ -80,7 +80,13 @@ class FactoryVelocityBackend:
 
     def _stats(self,msg):
         with self.lock:
-            self.clock=msg.sim_time.sec+msg.sim_time.nsec*1e-9;self.iterations=int(msg.iterations)
+            c=simulation_seconds(msg.sim_time.sec+msg.sim_time.nsec*1e-9);it=int(msg.iterations)
+            if it>=self.iterations:self.clock=c;self.iterations=it
+
+    def _ros_stats(self,msg):
+        with self.lock:
+            c=simulation_seconds(msg.sim_time.sec+msg.sim_time.nanosec*1e-9);it=int(msg.iterations)
+            if it>=self.iterations:self.clock=c;self.iterations=it
 
     def _contact(self,component,msg):
         if not msg.contact:return
@@ -100,12 +106,14 @@ class FactoryVelocityBackend:
         from geometry_msgs.msg import Twist
         from rcl_interfaces.srv import GetParameters
         from ros_gz_interfaces.srv import ControlWorld
+        from ros_gz_interfaces.msg import WorldStatistics as RosWorldStatistics
         self.Twist=Twist;self.ctx=Context();rclpy.init(context=self.ctx,domain_id=129)
         self.node=Node('nino_factory_td3_observer',context=self.ctx)
         qos=QoSProfile(depth=100,reliability=ReliabilityPolicy.BEST_EFFORT)
         for key,typ,topic in [('imu',Imu,'/imu/data'),('wheel',JointState,'/joint_states'),
                               ('truth',Odometry,'/ground_truth/odom'),('drive',Float64MultiArray,'/nino_drive/diagnostics')]:
             self.node.create_subscription(typ,topic,lambda m,k=key:self._receive(k,m),qos)
+        self.node.create_subscription(RosWorldStatistics,'/world/factory_floor_lab/stats',self._ros_stats,qos)
         self.publisher=self.node.create_publisher(Twist,'/cmd_vel',10)
         self.node.create_timer(.02,self._publish)
         self.params=self.node.create_client(GetParameters,'/effort_drive/get_parameters')
@@ -114,6 +122,7 @@ class FactoryVelocityBackend:
         self.world_control=self.node.create_client(ControlWorld,'/world/factory_floor_lab/control')
         self.executor=SingleThreadedExecutor(context=self.ctx);self.executor.add_node(self.node)
         self.thread=threading.Thread(target=self.executor.spin,daemon=True);self.thread.start()
+        os.environ.setdefault('GZ_IP','127.0.0.1')
         from gz.transport13 import Node as GNode,NodeOptions
         from gz.msgs10.world_stats_pb2 import WorldStatistics
         from gz.msgs10.contacts_pb2 import Contacts
@@ -160,7 +169,7 @@ class FactoryVelocityBackend:
                 with self.lock:
                     if self.iterations>=before+steps:
                         if self.iterations!=before+steps:raise RuntimeError('Factory world overstepped requested physics budget')
-                        self.time=self.clock
+                        self.time=simulation_seconds(self.clock)
                         if not math.isclose(self.time-start,steps*.001,abs_tol=1e-7):raise RuntimeError('Factory clock/iteration mismatch')
                         completed=True;return
                 time.sleep(.002)
@@ -252,6 +261,12 @@ class FactoryVelocityBackend:
         if not self._control(0):raise RuntimeError('Factory initial pause ACK missing; no physics request retried')
         time.sleep(.12)
         self.settle()
+        # After settling, 10 physics ticks flush any stale DDS messages
+        # and ensure joint_state_broadcaster (500 Hz = 2 ms) publishes fresh frames.
+        # Without this, _wait_feedback can see a wheel stamp lagging 48 ms
+        # behind self.time because a /joint_states message from a prior chunk
+        # arrived between settle()'s last _wait_feedback and this call.
+        self.step_world(10)
         self._wait_feedback(self.time);self.start_time=self.time
         self.origin=deepcopy(self.messages['truth']['values']['pose']);self.previous_x=self.origin[0]
         self.flush_raw();return self.view(),dict(backend=self.kind,world=str(self.world),partition=self.partition,

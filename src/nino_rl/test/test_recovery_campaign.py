@@ -11,6 +11,7 @@ from nino_rl import recovery_runner as runner
 from nino_rl.recovery_campaign_contract import (CAMPAIGN_KIND, CHECKPOINT_KIND,
     CampaignRequest, ReadyBank, algorithm, inspect_checkpoint)
 from nino_rl.recovery_curriculum import FAMILIES
+from nino_rl.recovery_training_contract import read_json
 from nino_rl.residual_workflow import save
 from test_recovery_training import FakeInner, FakeLifecycle, qualified
 
@@ -293,3 +294,44 @@ def test_missing_or_changed_failure_archive_blocks_resume_before_launch(tmp_path
     with pytest.raises(ValueError,match='archive'):
         resumed.restore(state)
     assert not backend.events
+
+
+def test_boundary_preserved_before_startup_failure(tmp_path, monkeypatch):
+    # Campaign with sparse_checkpoints=True so non-milestone step 800 is not saved until failure
+    req = CampaignRequest.parse(dict(prepared_root=str(tmp_path/'prepared'),
+        transitions=1200, checkpoint_every=5000, checkpoint_keep=6))
+    out, env, backend, ready = fixture(tmp_path, req, monkeypatch, 'boundary_fail', fail_reset=2)
+    ops = campaign.CampaignOperations(sparse_checkpoints=True)
+    with pytest.raises(RuntimeError, match='fixture launch failure'):
+        campaign.train(out, req, ready, identity(req), env=env, operations=ops)
+    result = read_json(out/'result.json')
+    assert result['status'] == 'failed'
+    assert result['global_transitions'] == 800
+    assert result['latest_boundary_checkpoint'] is not None
+    checkpoint_path = Path(result['latest_boundary_checkpoint'])
+    assert checkpoint_path.is_dir()
+    inspected = inspect_checkpoint(checkpoint_path, expected_identity=identity(req))
+    assert inspected['checkpoint']['global_steps'] == 800
+    assert inspected['checkpoint']['resumable'] is True
+    assert inspected['checkpoint']['qualified'] is True
+    assert inspected['checkpoint']['reason'] == 'boundary_preserved_before_startup_failure'
+    # Test that campaign can resume from this preserved checkpoint
+    continued_req = replace(req, resume=checkpoint_path)
+    out_resumed, resumed_env, _, _ = fixture(tmp_path, continued_req, monkeypatch, 'resumed_from_fail')
+    # Should restore cleanly without error
+    resumed_env.restore(inspected['state'])
+    assert resumed_env.count == 800
+    assert resumed_env.launch_attempts == 2
+
+
+def test_rolling_retention_keeps_recent_checkpoints(tmp_path, monkeypatch):
+    req = replace(request(tmp_path), checkpoint_keep=2)
+    out, env, _, ready = fixture(tmp_path, req, monkeypatch, 'rolling_retention')
+    result = campaign.train(out, req, ready, identity(req), env=env)
+    assert result['status'] == 'completed'
+    checkpoints = list((out/'checkpoints').glob('step_*'))
+    assert len(checkpoints) == 2
+    # Verify latest checkpoint is valid
+    latest = read_json(out/'latest.json')
+    assert Path(latest['path']).exists()
+

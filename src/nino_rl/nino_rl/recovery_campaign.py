@@ -118,6 +118,16 @@ class CampaignEnv(RecoveryBankEnv):
         self.current_limit = 400
         self.artifact_roots = [str(self.out.resolve())]
 
+    def _abort_failed_startup(self, record):
+        self.cursor -= 1
+        self.launch_attempts -= 1
+        if self.assignments:
+            self.assignments.pop()
+        self.current = self.assignments[-1] if self.assignments else None
+        if record.exists():
+            shutil.rmtree(record, ignore_errors=True)
+        self.phase = 'ready'
+
     def reset(self, *, seed=None, options=None):
         from . import recovery_runner as runner
         if self.phase != 'ready':
@@ -143,9 +153,13 @@ class CampaignEnv(RecoveryBankEnv):
         record.mkdir(parents=True)
         self.current_trace = record/'environment_trace.jsonl'
         self.phase = 'failed'
-        self.inner = self.environment_factory(self.config, layout, self.ready.bank['envelope'],
-                                              self.backend, c)
-        observation, info = self.inner.reset(seed=layout['seed'])
+        try:
+            self.inner = self.environment_factory(self.config, layout, self.ready.bank['envelope'],
+                                                  self.backend, c)
+            observation, info = self.inner.reset(seed=layout['seed'])
+        except BaseException:
+            self._abort_failed_startup(record)
+            raise
         save(self.out/(assignment.episode_id+'_reset.json'), dict(reset=info,
             assignment=self.current, private_layout=layout, environment_identity=self.inner.identity))
         self.episode_steps, self.last, self.phase = 0, None, 'active'
@@ -317,10 +331,18 @@ def write_checkpoint(model, out, request, identity, env, verified, *, qualified,
     pending.rename(target)
     save(Path(out)/'latest.json', dict(path=str(target), steps=n, manifest_sha256=sha(target/'manifest.json')))
     checkpoints = sorted((p for p in directory.glob('step_*') if p.is_dir()), key=lambda p:p.name)
+    keep_n = max(2, request.checkpoint_keep)
     protected = set(checkpoints[-2:])
-    protected.update(p for p in checkpoints if read_json(p/'checkpoint.json').get('milestone') is True)
-    if len(protected) > request.checkpoint_keep:
-        raise ValueError('Campaign checkpoint retention exceeds its declared budget')
+    milestones = [p for p in checkpoints if read_json(p/'checkpoint.json').get('milestone') is True]
+    for p in reversed(milestones):
+        if len(protected) >= keep_n:
+            break
+        protected.add(p)
+    if len(protected) < keep_n:
+        for p in reversed(checkpoints):
+            if len(protected) >= keep_n:
+                break
+            protected.add(p)
     for old in checkpoints:
         if old in protected:
             continue
@@ -395,7 +417,15 @@ def train(out, request, ready, identity, *, env=None, stop_after=None, operation
             if env.retention.retained_bytes() > request.raw_retention_bytes:
                 stop_reason = 'raw_retention_budget'
                 raise CampaignStop(stop_reason)
-            vec.reset_after_store(model)
+            try:
+                vec.reset_after_store(model)
+            except BaseException:
+                if last_checkpoint_step != n:
+                    checkpoint = write_checkpoint(model, out, request, identity, env, verified,
+                        qualified=True, reason='boundary_preserved_before_startup_failure',
+                        milestone=milestone, operations=operations)
+                    last_checkpoint_step = n
+                raise
 
     try:
         if request.resume is None:
@@ -408,12 +438,13 @@ def train(out, request, ready, identity, *, env=None, stop_after=None, operation
             model.load_replay_buffer(Path(inspected['path'])/'replay_buffer.pkl')
             env.restore(inspected['state'])
             verified = inspected['replay_audit']['rows_verified']
-            if int(model.num_timesteps) != verified or model.replay_buffer.size() != verified:
+            if int(model.num_timesteps) != verified or model.replay_buffer.size() != min(verified, model.buffer_size):
                 raise ValueError('Resumed campaign model/replay counters differ')
             with (Path(inspected['path'])/'rng.pkl').open('rb') as stream:
                 restore_rng(model,pickle.load(stream))
             vec.pending_reset = True
             last_checkpoint_step = verified
+            checkpoint = Path(inspected['path'])
         model.tensorboard_log = str(out/'tensorboard')
         before = [p.detach().clone() for p in model.actor.parameters()]
         for signum in (signal.SIGINT,signal.SIGTERM):
