@@ -1,0 +1,168 @@
+[INFO] [launch]: All log files can be found below /home/tuanmac/.ros/log/2026-12-06-19-52-49-087823-tuanmac-ThinkPad-E14-Gen-7-1245039
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gazebo-1]: process started with pid [1245067]
+[INFO] [robot_state_publisher-2]: process started with pid [1245068]
+[INFO] [create-3]: process started with pid [1245069]
+[INFO] [parameter_bridge-4]: process started with pid [1245070]
+[INFO] [parameter_bridge-5]: process started with pid [1245071]
+[robot_state_publisher-2] [INFO] [1796561569.559516206] [robot_state_publisher]: Robot initialized
+[create-3] [INFO] [1796561569.581988740] [spawn_nino]: Waiting messages on topic [/robot_description].
+[parameter_bridge-5] [INFO] [1796561569.618709790] [world_control_bridge]: Creating ROS->GZ service bridge [/world/long_hall/control (ros_gz_interfaces/srv/ControlWorld -> /)]
+[parameter_bridge-5] [INFO] [1796561569.620989264] [world_control_bridge]: Creating GZ->ROS Bridge: [/world/long_hall/stats (gz.msgs.WorldStatistics) -> /world/long_hall/stats (ros_gz_interfaces/msg/WorldStatistics)] (Lazy 0)
+[parameter_bridge-4] [INFO] [1796561570.615704388] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-4] [INFO] [1796561570.710639914] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/imu/data (gz.msgs.IMU) -> /imu/data (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-4] [INFO] [1796561570.811111775] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/scan (gz.msgs.LaserScan) -> /scan (sensor_msgs/msg/LaserScan)] (Lazy 0)
+[parameter_bridge-4] [INFO] [1796561570.812639112] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/terrain_scan (gz.msgs.LaserScan) -> /terrain_scan (sensor_msgs/msg/LaserScan)] (Lazy 0)
+[parameter_bridge-4] [INFO] [1796561570.813521294] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/nino/odometry (gz.msgs.Odometry) -> /ground_truth/odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[create-3] [INFO] [1796561570.913959613] [spawn_nino]: Entity creation successful.
+[INFO] [create-3]: process has finished cleanly [pid 1245069]
+[INFO] [spawner-6]: process started with pid [1245169]
+[spawner-6] [INFO] [1796561571.866339843] [control_spawner]: waiting for service /controller_manager/list_controllers to become available...
+[gazebo-1] [INFO] [1796561572.280176865] [gz_ros_control]: Loading controller_manager
+[gazebo-1] [INFO] [1796561572.296745442] [controller_manager]: Using ROS clock for triggering controller manager cycles.
+[gazebo-1] [WARN] [1796561572.296803329] [controller_manager]: The resource manager is not yet initialized, will wait for the robot description to initialize it..
+[gazebo-1] [INFO] [1796561572.309091359] [controller_manager]: Subscribing to '/robot_description' topic for robot description.
+[gazebo-1] [WARN] [1796561572.309221185] [gz_ros_control]: Waiting RM to load and initialize hardware...
+[gazebo-1] [INFO] [1796561573.291814005] [controller_manager]: Received robot description from topic.
+[gazebo-1] [INFO] [1796561573.291972005] [controller_manager]: Enforcing command limits is enabled...
+[gazebo-1] [INFO] [1796561573.296050417] [gz_ros_control]: Using JointLimiter for joint 'caster_right_wheel_joint' in hardware 'GazeboSimSystem' : '  has position limits: false [nan, nan]
+[gazebo-1]   has velocity limits: true [30]
+[gazebo-1]   has acceleration limits: false [nan]
+[gazebo-1]   has deceleration limits: false [nan]
+[gazebo-1]   has jerk limits: false [nan]
+[gazebo-1]   has effort limits: true [1]
+[gazebo-1]   angle wraparound: true'
+[gazebo-1] [INFO] [1796561573.296130128] [gz_ros_control]: Creating JointSaturationLimiter for joint 'caster_right_wheel_joint' in hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.296200424] [gz_ros_control]: Using JointLimiter for joint 'caster_right_swivel_joint' in hardware 'GazeboSimSystem' : '  has position limits: false [nan, nan]
+[gazebo-1]   has velocity limits: true [20]
+[gazebo-1]   has acceleration limits: false [nan]
+[gazebo-1]   has deceleration limits: false [nan]
+[gazebo-1]   has jerk limits: false [nan]
+[gazebo-1]   has effort limits: true [2]
+[gazebo-1]   angle wraparound: true'
+[gazebo-1] [INFO] [1796561573.296212407] [gz_ros_control]: Creating JointSaturationLimiter for joint 'caster_right_swivel_joint' in hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.296227190] [gz_ros_control]: Using JointLimiter for joint 'caster_left_swivel_joint' in hardware 'GazeboSimSystem' : '  has position limits: false [nan, nan]
+[gazebo-1]   has velocity limits: true [20]
+[gazebo-1]   has acceleration limits: false [nan]
+[gazebo-1]   has deceleration limits: false [nan]
+[gazebo-1]   has jerk limits: false [nan]
+[gazebo-1]   has effort limits: true [2]
+[gazebo-1]   angle wraparound: true'
+[gazebo-1] [INFO] [1796561573.296237719] [gz_ros_control]: Creating JointSaturationLimiter for joint 'caster_left_swivel_joint' in hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.296249933] [gz_ros_control]: Using JointLimiter for joint 'caster_left_wheel_joint' in hardware 'GazeboSimSystem' : '  has position limits: false [nan, nan]
+[gazebo-1]   has velocity limits: true [30]
+[gazebo-1]   has acceleration limits: false [nan]
+[gazebo-1]   has deceleration limits: false [nan]
+[gazebo-1]   has jerk limits: false [nan]
+[gazebo-1]   has effort limits: true [1]
+[gazebo-1]   angle wraparound: true'
+[gazebo-1] [INFO] [1796561573.296259253] [gz_ros_control]: Creating JointSaturationLimiter for joint 'caster_left_wheel_joint' in hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.296271497] [gz_ros_control]: Using JointLimiter for joint 'right_wheel_joint' in hardware 'GazeboSimSystem' : '  has position limits: false [nan, nan]
+[gazebo-1]   has velocity limits: true [24]
+[gazebo-1]   has acceleration limits: false [nan]
+[gazebo-1]   has deceleration limits: false [nan]
+[gazebo-1]   has jerk limits: false [nan]
+[gazebo-1]   has effort limits: true [12]
+[gazebo-1]   angle wraparound: true'
+[gazebo-1] [INFO] [1796561573.296285085] [gz_ros_control]: Creating JointSaturationLimiter for joint 'right_wheel_joint' in hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.296305808] [gz_ros_control]: Using JointLimiter for joint 'left_wheel_joint' in hardware 'GazeboSimSystem' : '  has position limits: false [nan, nan]
+[gazebo-1]   has velocity limits: true [24]
+[gazebo-1]   has acceleration limits: false [nan]
+[gazebo-1]   has deceleration limits: false [nan]
+[gazebo-1]   has jerk limits: false [nan]
+[gazebo-1]   has effort limits: true [12]
+[gazebo-1]   angle wraparound: true'
+[gazebo-1] [INFO] [1796561573.296320458] [gz_ros_control]: Creating JointSaturationLimiter for joint 'left_wheel_joint' in hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.301423551] [gz_ros_control]: The position_proportional_gain has been set to: 0.1
+[gazebo-1] [INFO] [1796561573.301569080] [gz_ros_control]: Loading joint: left_wheel_joint
+[gazebo-1] [INFO] [1796561573.301593749] [gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1796561573.301615266] [gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1796561573.301667408] [gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1796561573.301689446] [gz_ros_control]: 		 effort
+[gazebo-1] [INFO] [1796561573.301704932] [gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1796561573.301718709] [gz_ros_control]: 		 effort
+[gazebo-1] [INFO] [1796561573.301760252] [gz_ros_control]: Loading joint: right_wheel_joint
+[gazebo-1] [INFO] [1796561573.301775793] [gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1796561573.301789729] [gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1796561573.301803810] [gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1796561573.301819463] [gz_ros_control]: 		 effort
+[gazebo-1] [INFO] [1796561573.301833698] [gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1796561573.301847270] [gz_ros_control]: 		 effort
+[gazebo-1] [INFO] [1796561573.301887271] [gz_ros_control]: Loading joint: caster_left_swivel_joint
+[gazebo-1] [INFO] [1796561573.301903365] [gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1796561573.301917044] [gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1796561573.301931657] [gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1796561573.301945745] [gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1796561573.301972174] [gz_ros_control]: Loading joint: caster_left_wheel_joint
+[gazebo-1] [INFO] [1796561573.301987125] [gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1796561573.302000619] [gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1796561573.302020006] [gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1796561573.302032106] [gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1796561573.302055131] [gz_ros_control]: Loading joint: caster_right_swivel_joint
+[gazebo-1] [INFO] [1796561573.302066019] [gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1796561573.302078239] [gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1796561573.302088592] [gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1796561573.302098776] [gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1796561573.302129049] [gz_ros_control]: Loading joint: caster_right_wheel_joint
+[gazebo-1] [INFO] [1796561573.302141038] [gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1796561573.302151335] [gz_ros_control]: 		 position
+[gazebo-1] [INFO] [1796561573.302161765] [gz_ros_control]: 		 velocity
+[gazebo-1] [INFO] [1796561573.302171410] [gz_ros_control]: 	Command:
+[gazebo-1] [INFO] [1796561573.302280479] [gz_ros_control]: Loading sensor: imu_sensor
+[gazebo-1] [INFO] [1796561573.302299358] [gz_ros_control]: 	State:
+[gazebo-1] [INFO] [1796561573.302320120] [gz_ros_control]: 		 orientation.x
+[gazebo-1] [INFO] [1796561573.302333458] [gz_ros_control]: 		 orientation.y
+[gazebo-1] [INFO] [1796561573.302345892] [gz_ros_control]: 		 orientation.z
+[gazebo-1] [INFO] [1796561573.302363824] [gz_ros_control]: 		 orientation.w
+[gazebo-1] [INFO] [1796561573.302376733] [gz_ros_control]: 		 angular_velocity.x
+[gazebo-1] [INFO] [1796561573.302389500] [gz_ros_control]: 		 angular_velocity.y
+[gazebo-1] [INFO] [1796561573.302411274] [gz_ros_control]: 		 angular_velocity.z
+[gazebo-1] [INFO] [1796561573.302417759] [gz_ros_control]: 		 linear_acceleration.x
+[gazebo-1] [INFO] [1796561573.302423994] [gz_ros_control]: 		 linear_acceleration.y
+[gazebo-1] [INFO] [1796561573.302429992] [gz_ros_control]: 		 linear_acceleration.z
+[gazebo-1] [INFO] [1796561573.302575015] [controller_manager]: Initialize hardware 'GazeboSimSystem' 
+[gazebo-1] [WARN] [1796561573.302609554] [controller_manager.hardware_component.system.GazeboSimSystem]: Executor is not available during hardware component initialization for 'GazeboSimSystem'. Skipping node creation!
+[gazebo-1] [INFO] [1796561573.302724581] [controller_manager]: Successful initialization of hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.302935704] [controller_manager]: Activating component 'GazeboSimSystem'.
+[gazebo-1] [INFO] [1796561573.302953777] [resource_manager]: 'configure' hardware 'GazeboSimSystem' 
+[gazebo-1] [INFO] [1796561573.302962162] [gz_ros_control]: System Successfully configured!
+[gazebo-1] [INFO] [1796561573.302971035] [resource_manager]: Successful 'configure' of hardware 'GazeboSimSystem'
+[gazebo-1] [INFO] [1796561573.302985189] [resource_manager]: 'activate' hardware 'GazeboSimSystem' 
+[gazebo-1] [INFO] [1796561573.303011651] [resource_manager]: Successful 'activate' of hardware 'GazeboSimSystem'
+[gazebo-1] [WARN] [1796561573.303134478] [controller_manager]: Component 'GazeboSimSystem' does not have read or write statistics initialized, skipping registration.
+[gazebo-1] [INFO] [1796561573.303146935] [controller_manager]: Resource Manager has been successfully initialized. Starting Controller Manager services...
+[gazebo-1] [WARN] [1796561574.597096702] [gz_ros_control]:  Desired controller update period (0.002 s) is slower than the gazebo simulation period (0.001 s).
+[gazebo-1] [INFO] [1796561575.268800664] [gz_ros_control]: IMU imu_sensor has a topic name: imu/data
+[gazebo-1] [INFO] [1796561575.565306979] [controller_manager]: Loading controller : 'joint_state_broadcaster' of type 'joint_state_broadcaster/JointStateBroadcaster'
+[gazebo-1] [INFO] [1796561575.565468042] [controller_manager]: Loading controller 'joint_state_broadcaster'
+[gazebo-1] [INFO] [1796561575.577745096] [controller_manager]: Controller 'joint_state_broadcaster' node arguments: --ros-args --params-file /home/tuanmac/ninorobot/install/nino_control/share/nino_control/config/controllers.yaml -p use_sim_time:=true --param use_sim_time:=true 
+[spawner-6] [INFO] [1796561575.723881402] [control_spawner]: Loaded joint_state_broadcaster
+[gazebo-1] [INFO] [1796561575.725787257] [controller_manager]: Configuring controller: 'joint_state_broadcaster'
+[gazebo-1] [INFO] [1796561575.726249867] [joint_state_broadcaster]: 'joints' or 'interfaces' parameter is empty. All available state interfaces will be published
+[gazebo-1] [INFO] [1796561575.749239652] [controller_manager]: Loading controller : 'wheel_effort_controller' of type 'effort_controllers/JointGroupEffortController'
+[gazebo-1] [INFO] [1796561575.749308981] [controller_manager]: Loading controller 'wheel_effort_controller'
+[gazebo-1] [INFO] [1796561575.753894553] [controller_manager]: Controller 'wheel_effort_controller' node arguments: --ros-args --params-file /home/tuanmac/ninorobot/install/nino_control/share/nino_control/config/controllers.yaml -p use_sim_time:=true --param use_sim_time:=true 
+[spawner-6] [INFO] [1796561575.771699527] [control_spawner]: Loaded wheel_effort_controller
+[gazebo-1] [INFO] [1796561575.772055091] [controller_manager]: Configuring controller: 'wheel_effort_controller'
+[gazebo-1] [INFO] [1796561575.773850761] [wheel_effort_controller]: configure successful
+[gazebo-1] [INFO] [1796561575.776027592] [controller_manager]: Activating controllers: [ joint_state_broadcaster wheel_effort_controller ]
+[gazebo-1] [INFO] [1796561575.777640707] [wheel_effort_controller]: activate successful
+[gazebo-1] [INFO] [1796561575.777761751] [controller_manager]: Successfully switched controllers!
+[spawner-6] [INFO] [1796561575.782955838] [control_spawner]: Configured and activated all the parsed controllers list : ['joint_state_broadcaster', 'wheel_effort_controller']!
+[INFO] [spawner-6]: process has finished cleanly [pid 1245169]
+[INFO] [effort_drive-7]: process started with pid [1245529]
+[effort_drive-7] [INFO] [1796561577.040459388] [effort_drive]: Effort drive ready: Nav2 /cmd_vel baseline + RL /wheel_torque_commands residual -> /wheel_effort_controller/commands
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[parameter_bridge-5] [INFO] [1796561634.922457739] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[parameter_bridge-4] [INFO] [1796561634.922498566] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[robot_state_publisher-2] [INFO] [1796561634.922583150] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[INFO] [parameter_bridge-5]: process has finished cleanly [pid 1245071]
+[INFO] [parameter_bridge-4]: process has finished cleanly [pid 1245070]
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 1245068]
+[INFO] [effort_drive-7]: process has finished cleanly [pid 1245529]
+[gazebo-1] [INFO] [1796561635.554028475] [controller_manager.pal_statistics]: Async messages lost 0
+[gazebo-1] [INFO] [1796561635.554123226] [controller_manager.pal_statistics]: publish_async_failures_ 1
+[gazebo-1] [INFO] [1796561635.558030266] [controller_manager.pal_statistics]: Async messages lost 0
+[gazebo-1] [INFO] [1796561635.558062759] [controller_manager.pal_statistics]: publish_async_failures_ 8
+[INFO] [gazebo-1]: process has finished cleanly [pid 1245067]
+[INFO] [launch]: process[gazebo-1] was required: shutting down launched system

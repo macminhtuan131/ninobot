@@ -1,0 +1,64 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/eval_randomized_quality.py", line 508, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/eval_randomized_quality.py", line 479, in main
+    run_randomized_quality_eval(
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/eval_randomized_quality.py", line 395, in run_randomized_quality_eval
+    m = gz_env.evaluate_episode(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1569, in evaluate_episode
+    _, metrics = self.collect_episode(
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1417, in collect_episode
+    snap = self.reset(world_key=world_key, session_dir=attempt_session_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1196, in reset
+    return self._reset_once(world_key=world_key, work_dir=work_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1127, in _reset_once
+    assets = prepare_world_assets(world_key, work_dir / "assets")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/ood_worlds.py", line 456, in prepare_world_assets
+    world_sdf, physics_dt_s = _generate_world_sdf(spec, target_dir)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/ood_worlds.py", line 339, in _generate_world_sdf
+    src_sdf = _resolve_source_world(spec.base_world)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/ood_worlds.py", line 299, in _resolve_source_world
+    raise FileNotFoundError(f"Source world SDF not found: {src_sdf}")
+FileNotFoundError: Source world SDF not found: /home/tuanmac/Ninobot_controlled_with_torque-add_rl_2/src/nino_description/worlds/long_hall.sdf
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/eval_randomized_quality.py", line 508, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/eval_randomized_quality.py", line 479, in main
+    run_randomized_quality_eval(
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/eval_randomized_quality.py", line 395, in run_randomized_quality_eval
+    m = gz_env.evaluate_episode(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1569, in evaluate_episode
+    _, metrics = self.collect_episode(
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1417, in collect_episode
+    snap = self.reset(world_key=world_key, session_dir=attempt_session_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1196, in reset
+    return self._reset_once(world_key=world_key, work_dir=work_dir)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1127, in _reset_once
+    assets = prepare_world_assets(world_key, work_dir / "assets")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/ood_worlds.py", line 456, in prepare_world_assets
+    world_sdf, physics_dt_s = _generate_world_sdf(spec, target_dir)
+                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/ood_worlds.py", line 339, in _generate_world_sdf
+    src_sdf = _resolve_source_world(spec.base_world)
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/ood_worlds.py", line 299, in _resolve_source_world
+    raise FileNotFoundError(f"Source world SDF not found: {src_sdf}")
+FileNotFoundError: Source world SDF not found: /home/tuanmac/Ninobot_controlled_with_torque-add_rl_2/src/nino_description/worlds/long_hall.sdf

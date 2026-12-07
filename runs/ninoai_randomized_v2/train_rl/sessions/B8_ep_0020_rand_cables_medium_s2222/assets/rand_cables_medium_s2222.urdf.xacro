@@ -1,0 +1,33 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="nino">
+  <xacro:arg name="contact_lab" default="false"/>
+  <xacro:arg name="terrain_preview" default="false"/>
+  <xacro:arg name="caster_wheel_damping" default="0.001"/>
+  <xacro:include filename="/home/tuanmac/ninorobot/src/nino_description/urdf/nino.urdf.xacro"/>
+
+  <link name="ood_payload_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.985300"/>
+      <inertia
+        ixx="0.00449954" ixy="0" ixz="0"
+        iyy="0.00449954" iyz="0"
+        izz="0.00794809"/>
+    </inertial>
+    <visual>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.220000 0.220000 0.080000"/>
+      </geometry>
+      <material name="ood_payload_amber">
+        <color rgba="0.85 0.45 0.08 1.0"/>
+      </material>
+    </visual>
+  </link>
+
+  <joint name="ood_payload_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="ood_payload_link"/>
+    <origin xyz="-0.018500 -0.037800 0.110000" rpy="0 0 0"/>
+  </joint>
+</robot>

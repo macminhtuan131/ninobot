@@ -1,0 +1,128 @@
+envelope:
+  wheel_radius_l_m: 0.0625
+  wheel_radius_r_m: 0.0625
+  wheel_track_m: 0.34273666
+  max_forward_m_s: 0.80
+  max_yaw_rad_s: 1.50
+  wheel_speed_m_s: 0.9375
+  wheel_accel_m_s2: 2.50
+  min_alpha: 0.82
+  max_alpha: 1.0
+  control_dt_s: 0.10
+  max_sensor_age_s: 0.16
+  max_command_age_s: 0.20
+  max_step_gap_s: 0.15
+  max_tilt_rad: 0.45
+  stall_speed_m_s: 0.02
+  stall_window_s: 2.5
+  max_epistemic_uncertainty: 16.0
+  max_inference_ms: 250.0
+  hardware_authorized: false
+
+governor:
+  horizon: 4
+  num_mc_samples: 32
+  cvar_alpha: 0.90
+  lambda_risk: 0.65
+  lambda_uncertainty: 0.5
+  lambda_action: 3.0
+  lambda_smooth: 0.75
+  progress_weight: 4.5
+  terminal_value_weight: 1.0
+  max_cvar_cost: 12.0
+  max_epistemic_uncertainty: 4.5
+  max_stall_prob: 0.75
+  fallback_mode: "controlled_crawl"
+  weights:
+    impact: 1.0
+    pitch_rate: 0.6
+    roll_rate: 0.6
+    tracking_error: 0.8
+    stall_prob: 3.0
+    motor_load: 0.4
+    impact_scale_m_s2: 8.0
+    pitch_rate_scale_rad_s: 1.5
+    roll_rate_scale_rad_s: 1.5
+    cross_track_scale_m: 0.10
+    motor_load_scale: 1.0
+
+sac:
+  obs_dim: null
+  action_dim: 1
+  hidden_dim: 64
+  mlp_dim: 64
+  seq_len: 16
+  burn_in: 4
+  batch_size: 32
+  gamma: 0.99
+  tau: 0.005
+  actor_lr: 0.0008
+  critic_lr: 0.0008
+  alpha_lr: 0.003
+  init_alpha: 0.05
+  target_entropy: -0.5
+  max_episodes: 2000
+  grad_clip_norm: 10.0
+  device: "cpu"
+
+reward:
+  route_length_m: 11.0
+  corridor_m: 0.20
+  progress_weight: 14.0
+  speed_scale_m_s: 0.16
+  speed_weight: 0.30
+  cross_scale_m: 0.06
+  cross_weight: 1.60
+  heading_scale_rad: 0.40
+  heading_weight: 0.20
+  impact_scale_m_s2: 4.5
+  impact_weight: 0.55
+  rel_pitch_scale_rad: 0.20
+  rel_pitch_weight: 0.15
+  pitch_rate_scale_rad_s: 0.60
+  pitch_rate_weight: 0.25
+  roll_rate_scale_rad_s: 0.60
+  roll_rate_weight: 0.25
+  motor_load_scale: 1.0
+  motor_load_weight: 0.10
+  cmd_rate_scale_m_s2: 0.40
+  cmd_rate_weight: 0.05
+  intervention_weight: 0.15
+  stall_penalty_per_s: 3.00
+  time_penalty_per_s: 0.05
+  success_bonus: 45.0
+  failure_penalty: 45.0
+
+gazebo:
+  cruise_m_s: 0.75
+  route_length_m: 11.0
+  max_path_deviation_m: 0.20
+  deadline_s: 90.0
+  kp_y: 3.20
+  kp_yaw: 2.60
+  kd_yaw: 0.24
+  goal_xy_tolerance_m: 0.25
+  worlds:
+    - "long_hall"
+    - "ramp_7cm"
+    - "long_hall"
+    - "pothole_2cm"
+  effort_drive_config: "config/effort_drive_q1_1000hz.yaml"
+  urdf_file: null
+  world_name: "long_hall"
+  ros_domain_id: 139
+  headless: true
+  startup_timeout_s: 90.0
+  step_timeout_s: 5.0
+
+training:
+  seed: 42
+  total_episodes: 60
+  updates_per_episode: 24
+  history_len: 5
+  encoder_hidden_dim: 64
+  encoder_latent_dim: 32
+  wm_ensemble_size: 5
+  wm_hidden_dim: 64
+  window_per_world: 2
+  keep_top_k: 5

@@ -1,0 +1,809 @@
+from __future__ import annotations
+
+from collections import deque
+import copy
+from dataclasses import asdict, dataclass
+import math
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+import numpy as np
+import torch
+from torch import nn
+from torch.distributions import Normal
+
+from .contracts import (
+    OperatingEnvelope,
+    ReplayTransition,
+    _canonicalize,
+    contract_identity,
+    is_finite_number,
+)
+
+LOG_STD_MIN = -5.0
+LOG_STD_MAX = 2.0
+SQUASH_EPS = 1e-6
+LOG_ALPHA_MIN = -10.0
+LOG_ALPHA_MAX = 2.0
+
+
+def action_to_alpha(action: float, envelope: OperatingEnvelope = OperatingEnvelope()) -> float:
+    if not is_finite_number(action):
+        raise ValueError("action must be finite")
+    clipped = max(-1.0, min(1.0, float(action)))
+    span = envelope.max_alpha - envelope.min_alpha
+    return float(envelope.min_alpha + 0.5 * (clipped + 1.0) * span)
+
+
+def alpha_to_action(alpha: float, envelope: OperatingEnvelope = OperatingEnvelope()) -> float:
+    if not is_finite_number(alpha):
+        raise ValueError("alpha must be finite")
+    span = envelope.max_alpha - envelope.min_alpha
+    if span <= 1e-12:
+        return 1.0
+    clipped = max(envelope.min_alpha, min(envelope.max_alpha, float(alpha)))
+    return float(max(-1.0, min(1.0, 2.0 * (clipped - envelope.min_alpha) / span - 1.0)))
+
+
+def accepted_cmd_to_action(
+    accepted_v_m_s: float,
+    nominal_v_m_s: float,
+    envelope: OperatingEnvelope = OperatingEnvelope(),
+) -> float:
+    if nominal_v_m_s <= 1e-6:
+        return -1.0
+    ratio = max(0.0, min(1.0, float(accepted_v_m_s) / float(nominal_v_m_s)))
+    return alpha_to_action(max(envelope.min_alpha, min(envelope.max_alpha, ratio)), envelope)
+
+
+@dataclass(frozen=True)
+class RecurrentSACConfig:
+    obs_dim: int
+    action_dim: int = 1
+    hidden_dim: int = 64
+    mlp_dim: int = 64
+    seq_len: int = 16
+    burn_in: int = 4
+    batch_size: int = 32
+    gamma: float = 0.99
+    tau: float = 0.005
+    actor_lr: float = 3e-4
+    critic_lr: float = 3e-4
+    alpha_lr: float = 3e-4
+    init_alpha: float = 1.0
+    target_entropy: float | None = None
+    max_episodes: int = 2000
+    grad_clip_norm: float = 10.0
+    device: str = "cpu"
+
+    def __post_init__(self) -> None:
+        for name in ("obs_dim", "action_dim", "hidden_dim", "mlp_dim", "seq_len", "batch_size", "max_episodes"):
+            val = getattr(self, name)
+            if type(val) is not int or val < 1:
+                raise ValueError(f"{name} must be an integer >= 1")
+        if type(self.burn_in) is not int or self.burn_in < 0:
+            raise ValueError("burn_in must be an integer >= 0")
+        if not (is_finite_number(self.gamma) and 0.0 < self.gamma <= 1.0):
+            raise ValueError("gamma must lie in (0, 1]")
+        if not (is_finite_number(self.tau) and 0.0 < self.tau <= 1.0):
+            raise ValueError("tau must lie in (0, 1]")
+        for name in ("actor_lr", "critic_lr", "alpha_lr", "init_alpha", "grad_clip_norm"):
+            val = getattr(self, name)
+            if not (is_finite_number(val) and val > 0.0):
+                raise ValueError(f"{name} must be finite and positive")
+        if self.target_entropy is None:
+            object.__setattr__(self, "target_entropy", -float(self.action_dim))
+        elif not is_finite_number(self.target_entropy):
+            raise ValueError("target_entropy must be finite")
+
+
+@dataclass(frozen=True)
+class SequenceBatch:
+    obs_seq: torch.Tensor
+    next_obs_seq: torch.Tensor
+    prev_action_seq: torch.Tensor
+    replay_action_seq: torch.Tensor
+    accepted_action_seq: torch.Tensor
+    reward_seq: torch.Tensor
+    terminated_mask: torch.Tensor
+    truncated_mask: torch.Tensor
+    burn_in_mask: torch.Tensor
+    train_mask: torch.Tensor
+    episode_ids: tuple[str, ...]
+
+
+class RecurrentActor(nn.Module):
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int = 1,
+        hidden_dim: int = 64,
+        mlp_dim: int = 64,
+    ) -> None:
+        super().__init__()
+        self.obs_dim = int(obs_dim)
+        self.action_dim = int(action_dim)
+        self.hidden_dim = int(hidden_dim)
+        self.mlp_dim = int(mlp_dim)
+
+        self.input_proj = nn.Sequential(
+            nn.Linear(self.obs_dim + self.action_dim, self.hidden_dim),
+            nn.LayerNorm(self.hidden_dim),
+            nn.SiLU(),
+        )
+        self.gru = nn.GRU(self.hidden_dim, self.hidden_dim, batch_first=True)
+        self.mlp = nn.Sequential(
+            nn.Linear(self.hidden_dim, self.mlp_dim),
+            nn.SiLU(),
+            nn.Linear(self.mlp_dim, self.mlp_dim),
+            nn.SiLU(),
+        )
+        self.mean_head = nn.Linear(self.mlp_dim, self.action_dim)
+        self.log_std_head = nn.Linear(self.mlp_dim, self.action_dim)
+
+        nn.init.uniform_(self.mean_head.weight, -3e-3, 3e-3)
+        nn.init.zeros_(self.mean_head.bias)
+        nn.init.uniform_(self.log_std_head.weight, -3e-3, 3e-3)
+        nn.init.constant_(self.log_std_head.bias, -0.5)
+
+    def reset_state(
+        self,
+        batch_size: int = 1,
+        *,
+        device: torch.device | None = None,
+        dtype: torch.dtype | None = None,
+    ) -> torch.Tensor:
+        ref = next(self.parameters())
+        dev = ref.device if device is None else device
+        dt = ref.dtype if dtype is None else dtype
+        return torch.zeros((1, batch_size, self.hidden_dim), device=dev, dtype=dt)
+
+    def forward(
+        self,
+        obs: torch.Tensor,
+        prev_action: torch.Tensor,
+        hidden: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        squeeze_t = obs.ndim == 2
+        if squeeze_t:
+            obs_seq = obs.unsqueeze(1)
+            prev_seq = prev_action.unsqueeze(1)
+        elif obs.ndim == 3:
+            obs_seq = obs
+            prev_seq = prev_action
+        else:
+            raise ValueError(f"Expected 2D or 3D obs tensor, got shape {tuple(obs.shape)}")
+
+        if hidden is None:
+            hidden = self.reset_state(obs_seq.shape[0], device=obs_seq.device, dtype=obs_seq.dtype)
+
+        x = torch.cat((obs_seq, prev_seq), dim=-1)
+        gru_out, next_hidden = self.gru(self.input_proj(x), hidden)
+        h = self.mlp(gru_out)
+        mean = self.mean_head(h)
+        log_std = torch.clamp(self.log_std_head(h), LOG_STD_MIN, LOG_STD_MAX)
+        if squeeze_t:
+            return mean.squeeze(1), log_std.squeeze(1), next_hidden
+        return mean, log_std, next_hidden
+
+    def act(
+        self,
+        obs: torch.Tensor,
+        prev_action: torch.Tensor,
+        hidden: torch.Tensor | None = None,
+        deterministic: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        mean, log_std, next_hidden = self.forward(obs, prev_action, hidden)
+        std = torch.exp(log_std)
+        dist = Normal(mean, std)
+        raw_u = mean if deterministic else dist.rsample()
+        action = torch.tanh(raw_u)
+        log_prob = dist.log_prob(raw_u) - torch.log(torch.clamp(1.0 - action.pow(2), min=0.0) + SQUASH_EPS)
+        log_prob = log_prob.sum(dim=-1, keepdim=True)
+        return action, log_prob, next_hidden
+
+
+class RecurrentTwinCritic(nn.Module):
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int = 1,
+        hidden_dim: int = 64,
+        mlp_dim: int = 64,
+    ) -> None:
+        super().__init__()
+        self.obs_dim = int(obs_dim)
+        self.action_dim = int(action_dim)
+        self.hidden_dim = int(hidden_dim)
+        self.mlp_dim = int(mlp_dim)
+
+        self.input_proj = nn.Sequential(
+            nn.Linear(self.obs_dim + self.action_dim, self.hidden_dim),
+            nn.LayerNorm(self.hidden_dim),
+            nn.SiLU(),
+        )
+        self.gru = nn.GRU(self.hidden_dim, self.hidden_dim, batch_first=True)
+        self.action_embed_dim = max(16, self.mlp_dim // 4)
+        self.action_embed = nn.Sequential(
+            nn.Linear(self.action_dim, self.action_embed_dim),
+            nn.SiLU(),
+        )
+        q_in_dim = self.hidden_dim + self.action_embed_dim
+        self.q1_head = nn.Sequential(
+            nn.Linear(q_in_dim, self.mlp_dim),
+            nn.SiLU(),
+            nn.Linear(self.mlp_dim, self.mlp_dim),
+            nn.SiLU(),
+            nn.Linear(self.mlp_dim, 1),
+        )
+        self.q2_head = nn.Sequential(
+            nn.Linear(q_in_dim, self.mlp_dim),
+            nn.SiLU(),
+            nn.Linear(self.mlp_dim, self.mlp_dim),
+            nn.SiLU(),
+            nn.Linear(self.mlp_dim, 1),
+        )
+
+    def reset_state(
+        self,
+        batch_size: int = 1,
+        *,
+        device: torch.device | None = None,
+        dtype: torch.dtype | None = None,
+    ) -> torch.Tensor:
+        ref = next(self.parameters())
+        dev = ref.device if device is None else device
+        dt = ref.dtype if dtype is None else dtype
+        return torch.zeros((1, batch_size, self.hidden_dim), device=dev, dtype=dt)
+
+    def encode(
+        self,
+        obs: torch.Tensor,
+        prev_action: torch.Tensor,
+        hidden: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        squeeze_t = obs.ndim == 2
+        if squeeze_t:
+            obs_seq = obs.unsqueeze(1)
+            prev_seq = prev_action.unsqueeze(1)
+        elif obs.ndim == 3:
+            obs_seq = obs
+            prev_seq = prev_action
+        else:
+            raise ValueError(f"Expected 2D or 3D obs tensor, got shape {tuple(obs.shape)}")
+
+        if hidden is None:
+            hidden = self.reset_state(obs_seq.shape[0], device=obs_seq.device, dtype=obs_seq.dtype)
+
+        x = torch.cat((obs_seq, prev_seq), dim=-1)
+        gru_out, next_hidden = self.gru(self.input_proj(x), hidden)
+        if squeeze_t:
+            return gru_out.squeeze(1), next_hidden
+        return gru_out, next_hidden
+
+    def forward(
+        self,
+        obs: torch.Tensor,
+        prev_action: torch.Tensor,
+        action: torch.Tensor,
+        hidden: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        gru_out, next_hidden = self.encode(obs, prev_action, hidden)
+        qa = torch.cat((gru_out, self.action_embed(action)), dim=-1)
+        return self.q1_head(qa), self.q2_head(qa), next_hidden
+
+
+class SequenceReplayBuffer:
+    def __init__(
+        self,
+        obs_dim: int,
+        action_dim: int = 1,
+        *,
+        max_episodes: int = 2000,
+        envelope: OperatingEnvelope = OperatingEnvelope(),
+        seed: int | None = None,
+    ) -> None:
+        if type(obs_dim) is not int or obs_dim < 1:
+            raise ValueError("obs_dim must be an integer >= 1")
+        if type(action_dim) is not int or action_dim < 1:
+            raise ValueError("action_dim must be an integer >= 1")
+        if type(max_episodes) is not int or max_episodes < 1:
+            raise ValueError("max_episodes must be an integer >= 1")
+        self.obs_dim = obs_dim
+        self.action_dim = action_dim
+        self.max_episodes = max_episodes
+        self.envelope = envelope
+        self._episodes: deque[tuple[ReplayTransition, ...]] = deque(maxlen=max_episodes)
+        self._active: list[ReplayTransition] = []
+        self._rng = np.random.default_rng(seed)
+
+    @property
+    def num_episodes(self) -> int:
+        return len(self._episodes)
+
+    @property
+    def num_transitions(self) -> int:
+        return sum(len(ep) for ep in self._episodes)
+
+    @property
+    def episodes(self) -> tuple[tuple[ReplayTransition, ...], ...]:
+        return tuple(self._episodes)
+
+    def _extract_obs(self, tr: ReplayTransition) -> np.ndarray:
+        arr = tr.obs if tr.obs is not None else tr.features
+        out = np.asarray(arr, dtype=np.float32).reshape(-1)
+        if out.shape != (self.obs_dim,) or not np.all(np.isfinite(out)):
+            raise ValueError(f"Expected finite obs of shape ({self.obs_dim},), got {out.shape}")
+        return out
+
+    def _extract_next_obs(self, tr: ReplayTransition, fallback_next: ReplayTransition | None) -> np.ndarray:
+        if tr.next_obs is not None:
+            arr = tr.next_obs
+        elif fallback_next is not None:
+            arr = fallback_next.obs if fallback_next.obs is not None else fallback_next.features
+        else:
+            arr = tr.obs if tr.obs is not None else tr.features
+        out = np.asarray(arr, dtype=np.float32).reshape(-1)
+        if out.shape != (self.obs_dim,) or not np.all(np.isfinite(out)):
+            raise ValueError(f"Expected finite next_obs of shape ({self.obs_dim},), got {out.shape}")
+        return out
+
+    def _extract_requested_action(self, tr: ReplayTransition) -> np.ndarray:
+        if tr.requested_action is not None:
+            out = np.asarray(tr.requested_action, dtype=np.float32).reshape(-1)
+        elif self.action_dim == 1:
+            out = np.array([alpha_to_action(tr.requested_alpha, self.envelope)], dtype=np.float32)
+        else:
+            raise ValueError("requested_action is required when action_dim > 1")
+        if out.shape != (self.action_dim,) or not np.all(np.isfinite(out)):
+            raise ValueError(f"Expected finite requested_action of shape ({self.action_dim},), got {out.shape}")
+        return out
+
+    def _extract_accepted_action(self, tr: ReplayTransition) -> np.ndarray:
+        if tr.accepted_action is not None:
+            out = np.asarray(tr.accepted_action, dtype=np.float32).reshape(-1)
+        elif self.action_dim == 1:
+            out = np.array(
+                [accepted_cmd_to_action(tr.accepted_cmd[0], tr.nominal_cmd[0], self.envelope)],
+                dtype=np.float32,
+            )
+        else:
+            raise ValueError("accepted_action is required when action_dim > 1")
+        if out.shape != (self.action_dim,) or not np.all(np.isfinite(out)):
+            raise ValueError(f"Expected finite accepted_action of shape ({self.action_dim},), got {out.shape}")
+        return out
+
+    def add_episode(self, transitions: Sequence[ReplayTransition]) -> None:
+        if not transitions:
+            raise ValueError("Episode transitions must be non-empty")
+        ep_id = transitions[0].episode_id
+        for idx, tr in enumerate(transitions):
+            if not isinstance(tr, ReplayTransition):
+                raise ValueError("Expected ReplayTransition elements")
+            if tr.episode_id != ep_id:
+                raise ValueError("All transitions in an episode must share one episode_id")
+            if not is_finite_number(tr.reward):
+                raise ValueError("Transition reward must be finite")
+            self._extract_obs(tr)
+            nxt = transitions[idx + 1] if idx + 1 < len(transitions) else None
+            self._extract_next_obs(tr, nxt)
+            self._extract_requested_action(tr)
+            self._extract_accepted_action(tr)
+        self._episodes.append(tuple(transitions))
+
+    def add_transition(self, transition: ReplayTransition) -> None:
+        if self._active and transition.episode_id != self._active[0].episode_id:
+            self.finish_episode()
+        self._active.append(transition)
+        if transition.terminated or transition.truncated or transition.done:
+            self.finish_episode()
+
+    def finish_episode(self) -> None:
+        if self._active:
+            self.add_episode(self._active)
+            self._active.clear()
+
+    def can_sample(self, batch_size: int) -> bool:
+        return len(self._episodes) >= 1 and self.num_transitions >= max(1, int(batch_size))
+
+    def sample(
+        self,
+        batch_size: int,
+        *,
+        seq_len: int = 16,
+        burn_in: int = 4,
+        device: torch.device | str = "cpu",
+    ) -> SequenceBatch:
+        if not self._episodes:
+            raise ValueError("Cannot sample from an empty SequenceReplayBuffer")
+        if batch_size < 1 or seq_len < 1 or burn_in < 0:
+            raise ValueError("batch_size and seq_len must be >= 1 and burn_in >= 0")
+
+        total_len = burn_in + seq_len
+        obs_batch = np.zeros((batch_size, total_len, self.obs_dim), dtype=np.float32)
+        next_obs_batch = np.zeros((batch_size, total_len, self.obs_dim), dtype=np.float32)
+        prev_act_batch = np.zeros((batch_size, total_len, self.action_dim), dtype=np.float32)
+        replay_act_batch = np.zeros((batch_size, total_len, self.action_dim), dtype=np.float32)
+        accepted_act_batch = np.zeros((batch_size, total_len, self.action_dim), dtype=np.float32)
+        reward_batch = np.zeros((batch_size, total_len, 1), dtype=np.float32)
+        terminated_batch = np.zeros((batch_size, total_len, 1), dtype=np.float32)
+        truncated_batch = np.zeros((batch_size, total_len, 1), dtype=np.float32)
+        burn_in_mask = np.zeros((batch_size, total_len, 1), dtype=np.float32)
+        train_mask = np.zeros((batch_size, total_len, 1), dtype=np.float32)
+        ep_ids: list[str] = []
+
+        episodes_list = list(self._episodes)
+        lengths = np.asarray([len(ep) for ep in episodes_list], dtype=np.float64)
+        probs = lengths / lengths.sum()
+        chosen_indices = self._rng.choice(len(episodes_list), size=batch_size, replace=True, p=probs)
+
+        for b, ep_idx in enumerate(chosen_indices):
+            ep = episodes_list[int(ep_idx)]
+            ep_len = len(ep)
+            ep_ids.append(ep[0].episode_id)
+
+            max_start = max(0, ep_len - seq_len)
+            train_start = int(self._rng.integers(0, max_start + 1))
+            avail_burn = min(burn_in, train_start)
+            valid_train = min(seq_len, ep_len - train_start)
+
+            window_ep_start = train_start - avail_burn
+            window_slot_start = burn_in - avail_burn
+            window_count = avail_burn + valid_train
+
+            for offset in range(window_count):
+                t = window_ep_start + offset
+                slot = window_slot_start + offset
+                tr = ep[t]
+                nxt_tr = ep[t + 1] if t + 1 < ep_len else None
+
+                obs_batch[b, slot] = self._extract_obs(tr)
+                next_obs_batch[b, slot] = self._extract_next_obs(tr, nxt_tr)
+                if t > 0:
+                    prev_act_batch[b, slot] = self._extract_accepted_action(ep[t - 1])
+                replay_act_batch[b, slot] = self._extract_requested_action(tr)
+                accepted_act_batch[b, slot] = self._extract_accepted_action(tr)
+                reward_batch[b, slot, 0] = float(tr.reward)
+                terminated_batch[b, slot, 0] = 1.0 if tr.terminated else 0.0
+                truncated_batch[b, slot, 0] = 1.0 if tr.truncated else 0.0
+
+                if slot < burn_in:
+                    burn_in_mask[b, slot, 0] = 1.0
+                else:
+                    train_mask[b, slot, 0] = 1.0
+
+        dev = torch.device(device)
+        return SequenceBatch(
+            obs_seq=torch.as_tensor(obs_batch, device=dev),
+            next_obs_seq=torch.as_tensor(next_obs_batch, device=dev),
+            prev_action_seq=torch.as_tensor(prev_act_batch, device=dev),
+            replay_action_seq=torch.as_tensor(replay_act_batch, device=dev),
+            accepted_action_seq=torch.as_tensor(accepted_act_batch, device=dev),
+            reward_seq=torch.as_tensor(reward_batch, device=dev),
+            terminated_mask=torch.as_tensor(terminated_batch, device=dev),
+            truncated_mask=torch.as_tensor(truncated_batch, device=dev),
+            burn_in_mask=torch.as_tensor(burn_in_mask, device=dev),
+            train_mask=torch.as_tensor(train_mask, device=dev),
+            episode_ids=tuple(ep_ids),
+        )
+
+
+class RecurrentSAC:
+    def __init__(
+        self,
+        config: RecurrentSACConfig,
+        *,
+        contract_sha256: str | None = None,
+        envelope: OperatingEnvelope = OperatingEnvelope(),
+        seed: int | None = None,
+    ) -> None:
+        self.config = config
+        self.envelope = envelope
+        self.device = torch.device(config.device)
+        resolved_sha = (
+            contract_identity(envelope)["sha256"] if contract_sha256 is None else str(contract_sha256)
+        )
+        if not resolved_sha:
+            raise ValueError("contract_sha256 must be a non-empty string")
+        self.contract_sha256 = resolved_sha
+
+        if seed is not None:
+            torch.manual_seed(int(seed))
+
+        self.actor = RecurrentActor(
+            config.obs_dim,
+            action_dim=config.action_dim,
+            hidden_dim=config.hidden_dim,
+            mlp_dim=config.mlp_dim,
+        ).to(self.device)
+        self.critic = RecurrentTwinCritic(
+            config.obs_dim,
+            action_dim=config.action_dim,
+            hidden_dim=config.hidden_dim,
+            mlp_dim=config.mlp_dim,
+        ).to(self.device)
+        self.critic_target = copy.deepcopy(self.critic).to(self.device)
+        for p in self.critic_target.parameters():
+            p.requires_grad_(False)
+
+        init_log_alpha = max(LOG_ALPHA_MIN, min(LOG_ALPHA_MAX, math.log(float(config.init_alpha))))
+        self.log_alpha = torch.full(
+            (1,),
+            init_log_alpha,
+            device=self.device,
+            dtype=torch.float32,
+            requires_grad=True,
+        )
+        self.target_entropy = float(
+            -float(config.action_dim) if config.target_entropy is None else config.target_entropy
+        )
+
+        self.actor_optimizer = torch.optim.Adam(self.actor.parameters(), lr=config.actor_lr)
+        self.critic_optimizer = torch.optim.Adam(self.critic.parameters(), lr=config.critic_lr)
+        self.alpha_optimizer = torch.optim.Adam([self.log_alpha], lr=config.alpha_lr)
+
+        self.replay_buffer = SequenceReplayBuffer(
+            config.obs_dim,
+            config.action_dim,
+            max_episodes=config.max_episodes,
+            envelope=envelope,
+            seed=seed,
+        )
+        self.update_steps: int = 0
+
+    @property
+    def alpha(self) -> float:
+        return float(torch.exp(self.log_alpha.detach()).cpu().item())
+
+    def reset_actor_state(self, batch_size: int = 1) -> torch.Tensor:
+        return self.actor.reset_state(batch_size=batch_size, device=self.device)
+
+    def select_action(
+        self,
+        obs: np.ndarray | torch.Tensor,
+        prev_accepted_action: np.ndarray | torch.Tensor,
+        hidden: torch.Tensor | None = None,
+        *,
+        deterministic: bool = False,
+    ) -> tuple[np.ndarray, float, torch.Tensor]:
+        obs_t = (
+            obs.to(device=self.device, dtype=torch.float32)
+            if isinstance(obs, torch.Tensor)
+            else torch.as_tensor(np.array(obs, dtype=np.float32, copy=True), device=self.device)
+        )
+        prev_t = (
+            prev_accepted_action.to(device=self.device, dtype=torch.float32)
+            if isinstance(prev_accepted_action, torch.Tensor)
+            else torch.as_tensor(np.array(prev_accepted_action, dtype=np.float32, copy=True), device=self.device)
+        )
+        if obs_t.ndim == 1:
+            obs_t = obs_t.unsqueeze(0)
+        if prev_t.ndim == 1:
+            prev_t = prev_t.unsqueeze(0)
+
+        was_training = self.actor.training
+        self.actor.eval()
+        try:
+            with torch.no_grad():
+                action_t, log_prob_t, next_hidden = self.actor.act(
+                    obs_t, prev_t, hidden, deterministic=deterministic
+                )
+        finally:
+            if was_training:
+                self.actor.train()
+
+        action_np = action_t.squeeze(0).detach().cpu().numpy().astype(np.float32)
+        log_prob_val = float(log_prob_t.squeeze().detach().cpu().item())
+        return action_np, log_prob_val, next_hidden.detach()
+
+    def _burn_in_hidden(
+        self,
+        batch: SequenceBatch,
+        burn_in: int,
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        batch_size = batch.obs_seq.shape[0]
+        h_actor = self.actor.reset_state(batch_size=batch_size, device=self.device)
+        h_critic = self.critic.reset_state(batch_size=batch_size, device=self.device)
+        h_target = self.critic_target.reset_state(batch_size=batch_size, device=self.device)
+        if burn_in == 0:
+            return h_actor, h_critic, h_target
+
+        # Keep hidden states strictly zero across zero-padded burn-in slots so episode step 0 matches online reset.
+        with torch.no_grad():
+            for t in range(burn_in):
+                obs_t = batch.obs_seq[:, t, :]
+                prev_t = batch.prev_action_seq[:, t, :]
+                mask_t = batch.burn_in_mask[:, t, :].unsqueeze(0) > 0.5
+
+                _, _, h_a_next = self.actor(obs_t, prev_t, h_actor)
+                _, h_c_next = self.critic.encode(obs_t, prev_t, h_critic)
+                _, h_t_next = self.critic_target.encode(obs_t, prev_t, h_target)
+
+                h_actor = torch.where(mask_t, h_a_next, h_actor)
+                h_critic = torch.where(mask_t, h_c_next, h_critic)
+                h_target = torch.where(mask_t, h_t_next, h_target)
+
+        return h_actor.detach(), h_critic.detach(), h_target.detach()
+
+    def update(self, batch: SequenceBatch | None = None) -> dict[str, float]:
+        cfg = self.config
+        if batch is None:
+            batch = self.replay_buffer.sample(
+                cfg.batch_size,
+                seq_len=cfg.seq_len,
+                burn_in=cfg.burn_in,
+                device=self.device,
+            )
+
+        burn_in = cfg.burn_in
+        if batch.obs_seq.shape[1] <= burn_in:
+            raise ValueError("SequenceBatch length must exceed burn_in")
+
+        self.actor.train()
+        self.critic.train()
+        self.critic_target.eval()
+
+        h_actor, h_critic, h_target = self._burn_in_hidden(batch, burn_in)
+
+        obs_tr = batch.obs_seq[:, burn_in:, :]
+        next_obs_tr = batch.next_obs_seq[:, burn_in:, :]
+        prev_act_tr = batch.prev_action_seq[:, burn_in:, :]
+        replay_act_tr = batch.replay_action_seq[:, burn_in:, :]
+        acc_act_tr = batch.accepted_action_seq[:, burn_in:, :]
+        reward_tr = batch.reward_seq[:, burn_in:, :]
+        terminated_tr = batch.terminated_mask[:, burn_in:, :]
+        train_mask = batch.train_mask[:, burn_in:, :]
+
+        denom = train_mask.sum().clamp(min=1.0)
+        alpha = torch.exp(self.log_alpha.detach())
+
+        # Construct T+1 next-step streams so short truncated episodes bootstrap on exact next_obs_tr rather than padding.
+        obs_ext = torch.cat((obs_tr[:, :1, :], next_obs_tr), dim=1)
+        prev_act_ext = torch.cat((prev_act_tr[:, :1, :], acc_act_tr), dim=1)
+
+        with torch.no_grad():
+            next_act_all, next_logp_all, _ = self.actor.act(obs_ext, prev_act_ext, h_actor, deterministic=False)
+            q1_t_all, q2_t_all, _ = self.critic_target(obs_ext, prev_act_ext, next_act_all, h_target)
+            next_logp = next_logp_all[:, 1:, :]
+            min_q_target = torch.min(q1_t_all[:, 1:, :], q2_t_all[:, 1:, :]) - alpha * next_logp
+            bootstrap = 1.0 - terminated_tr
+            target_q = reward_tr + cfg.gamma * bootstrap * min_q_target
+
+        q1, q2, _ = self.critic(obs_tr, prev_act_tr, replay_act_tr, h_critic)
+        critic_loss = (((q1 - target_q).pow(2) + (q2 - target_q).pow(2)) * train_mask).sum() / denom
+
+        self.critic_optimizer.zero_grad()
+        critic_loss.backward()
+        torch.nn.utils.clip_grad_norm_(self.critic.parameters(), max_norm=cfg.grad_clip_norm)
+        self.critic_optimizer.step()
+
+        for p in self.critic.parameters():
+            p.requires_grad_(False)
+        try:
+            pi_act, pi_logp, _ = self.actor.act(obs_tr, prev_act_tr, h_actor, deterministic=False)
+            q1_pi, q2_pi, _ = self.critic(obs_tr, prev_act_tr, pi_act, h_critic)
+            q_pi = torch.min(q1_pi, q2_pi)
+            actor_loss = ((alpha * pi_logp - q_pi) * train_mask).sum() / denom
+
+            self.actor_optimizer.zero_grad()
+            actor_loss.backward()
+            torch.nn.utils.clip_grad_norm_(self.actor.parameters(), max_norm=cfg.grad_clip_norm)
+            self.actor_optimizer.step()
+        finally:
+            for p in self.critic.parameters():
+                p.requires_grad_(True)
+
+        alpha_loss = (-(self.log_alpha * (pi_logp.detach() + self.target_entropy)) * train_mask).sum() / denom
+        self.alpha_optimizer.zero_grad()
+        alpha_loss.backward()
+        self.alpha_optimizer.step()
+        with torch.no_grad():
+            self.log_alpha.clamp_(LOG_ALPHA_MIN, LOG_ALPHA_MAX)
+
+        with torch.no_grad():
+            for p_t, p in zip(self.critic_target.parameters(), self.critic.parameters()):
+                p_t.data.mul_(1.0 - cfg.tau).add_(p.data, alpha=cfg.tau)
+
+        self.update_steps += 1
+        q_mean = float((0.5 * (q1.detach() + q2.detach()) * train_mask).sum().item() / denom.item())
+        log_prob_mean = float((pi_logp.detach() * train_mask).sum().item() / denom.item())
+        return {
+            "critic_loss": float(critic_loss.detach().cpu().item()),
+            "actor_loss": float(actor_loss.detach().cpu().item()),
+            "alpha_loss": float(alpha_loss.detach().cpu().item()),
+            "alpha": self.alpha,
+            "q_mean": q_mean,
+            "log_prob_mean": log_prob_mean,
+        }
+
+    def save_checkpoint(
+        self,
+        path: str | Path,
+        contract_identity_dict: Mapping[str, Any],
+    ) -> Path:
+        if not isinstance(contract_identity_dict, Mapping) or "sha256" not in contract_identity_dict:
+            raise ValueError("contract_identity_dict must be a mapping containing 'sha256'")
+        digest = str(contract_identity_dict["sha256"])
+        if digest != self.contract_sha256:
+            raise ValueError(
+                f"Contract SHA-256 mismatch when saving checkpoint: expected {self.contract_sha256}, got {digest}"
+            )
+        out_path = Path(path)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "config": asdict(self.config),
+            "envelope": asdict(self.envelope),
+            "contract_sha256": digest,
+            "contract_identity": _canonicalize(dict(contract_identity_dict)),
+            "actor_state_dict": self.actor.state_dict(),
+            "critic_state_dict": self.critic.state_dict(),
+            "critic_target_state_dict": self.critic_target.state_dict(),
+            "log_alpha": float(self.log_alpha.detach().cpu().item()),
+            "actor_optimizer": self.actor_optimizer.state_dict(),
+            "critic_optimizer": self.critic_optimizer.state_dict(),
+            "alpha_optimizer": self.alpha_optimizer.state_dict(),
+            "update_steps": int(self.update_steps),
+        }
+        torch.save(payload, out_path)
+        return out_path
+
+    @classmethod
+    def load_checkpoint(
+        cls,
+        path: str | Path,
+        expected_contract_sha256: str,
+        *,
+        device: str | None = None,
+    ) -> RecurrentSAC:
+        if not expected_contract_sha256:
+            raise ValueError("expected_contract_sha256 must be non-empty")
+        target_dev = device if device is not None else "cpu"
+        payload = torch.load(Path(path), map_location=target_dev, weights_only=True)
+        if not isinstance(payload, Mapping):
+            raise ValueError("Malformed checkpoint payload")
+
+        saved_sha = payload.get("contract_sha256")
+        ident = payload.get("contract_identity")
+        ident_sha = ident.get("sha256") if isinstance(ident, Mapping) else None
+        if saved_sha != expected_contract_sha256 or (ident_sha is not None and ident_sha != expected_contract_sha256):
+            raise ValueError(
+                f"Checkpoint contract SHA-256 mismatch: expected {expected_contract_sha256}, got {saved_sha}"
+            )
+
+        cfg_data = dict(payload["config"])
+        if device is not None:
+            cfg_data["device"] = device
+        config = RecurrentSACConfig(**cfg_data)
+        envelope = OperatingEnvelope(**payload["envelope"]) if "envelope" in payload else OperatingEnvelope()
+        agent = cls(config, contract_sha256=str(saved_sha), envelope=envelope)
+        agent.actor.load_state_dict(payload["actor_state_dict"])
+        agent.critic.load_state_dict(payload["critic_state_dict"])
+        agent.critic_target.load_state_dict(payload["critic_target_state_dict"])
+        with torch.no_grad():
+            agent.log_alpha.fill_(float(payload["log_alpha"]))
+        if "actor_optimizer" in payload:
+            agent.actor_optimizer.load_state_dict(payload["actor_optimizer"])
+        if "critic_optimizer" in payload:
+            agent.critic_optimizer.load_state_dict(payload["critic_optimizer"])
+        if "alpha_optimizer" in payload:
+            agent.alpha_optimizer.load_state_dict(payload["alpha_optimizer"])
+        agent.update_steps = int(payload.get("update_steps", 0))
+        return agent
+
+
+__all__ = [
+    "LOG_ALPHA_MAX",
+    "LOG_ALPHA_MIN",
+    "LOG_STD_MAX",
+    "LOG_STD_MIN",
+    "RecurrentActor",
+    "RecurrentSAC",
+    "RecurrentSACConfig",
+    "RecurrentTwinCritic",
+    "SQUASH_EPS",
+    "SequenceBatch",
+    "SequenceReplayBuffer",
+    "accepted_cmd_to_action",
+    "action_to_alpha",
+    "alpha_to_action",
+]

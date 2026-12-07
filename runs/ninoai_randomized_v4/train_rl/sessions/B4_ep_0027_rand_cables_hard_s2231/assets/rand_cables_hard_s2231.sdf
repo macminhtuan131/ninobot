@@ -1,0 +1,507 @@
+<?xml version='1.0' encoding='utf-8'?>
+<sdf version="1.9">
+  <world name="long_hall">
+    <physics name="1ms" type="ignored">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>0.0</real_time_factor>
+    </physics>
+    <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics" />
+    <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands" />
+    <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster" />
+    <gravity>0 0 -9.80665</gravity>
+    <scene>
+      <ambient>0.28 0.28 0.30 1</ambient>
+      <background>0.08 0.09 0.12 1</background>
+      <shadows>true</shadows>
+    </scene>
+    <light name="lamp_01" type="point">
+      <pose>1 0 2.7 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.95 0.92 0.84 1</diffuse>
+      <specular>0.15 0.15 0.15 1</specular>
+      <attenuation>
+        <range>11</range>
+        <constant>0.4</constant>
+        <linear>0.08</linear>
+        <quadratic>0.01</quadratic>
+      </attenuation>
+    </light>
+    <light name="lamp_02" type="point">
+      <pose>4 0 2.7 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.95 0.92 0.84 1</diffuse>
+      <specular>0.15 0.15 0.15 1</specular>
+      <attenuation>
+        <range>11</range>
+        <constant>0.4</constant>
+        <linear>0.08</linear>
+        <quadratic>0.01</quadratic>
+      </attenuation>
+    </light>
+    <light name="lamp_03" type="point">
+      <pose>7 0 2.7 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.95 0.92 0.84 1</diffuse>
+      <specular>0.15 0.15 0.15 1</specular>
+      <attenuation>
+        <range>11</range>
+        <constant>0.4</constant>
+        <linear>0.08</linear>
+        <quadratic>0.01</quadratic>
+      </attenuation>
+    </light>
+    <light name="lamp_04" type="point">
+      <pose>10 0 2.7 0 0 0</pose>
+      <cast_shadows>false</cast_shadows>
+      <diffuse>0.95 0.92 0.84 1</diffuse>
+      <specular>0.15 0.15 0.15 1</specular>
+      <attenuation>
+        <range>11</range>
+        <constant>0.4</constant>
+        <linear>0.08</linear>
+        <quadratic>0.01</quadratic>
+      </attenuation>
+    </light>
+    <model name="enclosed_hall">
+      <static>true</static>
+      <link name="structure">
+        <collision name="floor_collision">
+          <pose>5 0 -0.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14 4 0.1</size>
+            </box>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="floor_visual">
+          <pose>5 0 -0.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14 4 0.1</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.32 0.34 0.37 1</ambient>
+            <diffuse>0.42 0.44 0.47 1</diffuse>
+            <specular>0.08 0.08 0.08 1</specular>
+          </material>
+        </visual>
+        <collision name="left_wall_collision">
+          <pose>5 2.1 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14.4 0.2 3.0</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="left_wall_visual">
+          <pose>5 2.1 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14.4 0.2 3.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.52 0.55 0.60 1</ambient>
+            <diffuse>0.62 0.65 0.70 1</diffuse>
+          </material>
+        </visual>
+        <collision name="right_wall_collision">
+          <pose>5 -2.1 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14.4 0.2 3.0</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="right_wall_visual">
+          <pose>5 -2.1 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14.4 0.2 3.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.52 0.55 0.60 1</ambient>
+            <diffuse>0.62 0.65 0.70 1</diffuse>
+          </material>
+        </visual>
+        <collision name="rear_wall_collision">
+          <pose>-2.1 0 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2 4.4 3.0</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="rear_wall_visual">
+          <pose>-2.1 0 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2 4.4 3.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.40 0.43 0.48 1</ambient>
+            <diffuse>0.50 0.53 0.58 1</diffuse>
+          </material>
+        </visual>
+        <collision name="front_wall_collision">
+          <pose>12.1 0 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2 4.4 3.0</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="front_wall_visual">
+          <pose>12.1 0 1.5 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>0.2 4.4 3.0</size>
+            </box>
+          </geometry>
+          <material>
+            <ambient>0.40 0.43 0.48 1</ambient>
+            <diffuse>0.50 0.53 0.58 1</diffuse>
+          </material>
+        </visual>
+        <collision name="ceiling_collision">
+          <pose>5 0 3.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14 4 0.1</size>
+            </box>
+          </geometry>
+        </collision>
+        <visual name="ceiling_visual">
+          <pose>5 0 3.05 0 0 0</pose>
+          <geometry>
+            <box>
+              <size>14 4 0.1</size>
+            </box>
+          </geometry>
+          <transparency>0.70</transparency>
+          <cast_shadows>false</cast_shadows>
+          <material>
+            <ambient>0.45 0.47 0.52 1</ambient>
+            <diffuse>0.55 0.57 0.62 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+    <model name="cable_bumps">
+      <static>true</static>
+      <link name="cables">
+        <collision name="cable_01_collision">
+          <pose>1.1073 0 0.013291 1.57079632679 0 -0.269077411</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.013291</radius>
+              <length>4.149306</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_01_visual">
+          <pose>1.1073 0 0.013291 1.57079632679 0 -0.269077411</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.013291</radius>
+              <length>4.149306</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.42 0.15 0.02 1</ambient>
+            <diffuse>0.92 0.32 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_02_collision">
+          <pose>2.1931 0 0.007834 1.57079632679 0 0.197623631</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.007834</radius>
+              <length>4.079402</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_02_visual">
+          <pose>2.1931 0 0.007834 1.57079632679 0 0.197623631</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.007834</radius>
+              <length>4.079402</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.04 0.04 0.04 1</ambient>
+            <diffuse>0.08 0.08 0.08 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_03_collision">
+          <pose>3.0941 0 0.013429 1.57079632679 0 -0.181357163</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.013429</radius>
+              <length>4.066695</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_03_visual">
+          <pose>3.0941 0 0.013429 1.57079632679 0 -0.181357163</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.013429</radius>
+              <length>4.066695</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.42 0.15 0.02 1</ambient>
+            <diffuse>0.92 0.32 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_04_collision">
+          <pose>4.1545 0 0.012450 1.57079632679 0 0.264312662</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.012450</radius>
+              <length>4.143908</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_04_visual">
+          <pose>4.1545 0 0.012450 1.57079632679 0 0.264312662</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.012450</radius>
+              <length>4.143908</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.42 0.15 0.02 1</ambient>
+            <diffuse>0.92 0.32 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_05_collision">
+          <pose>5.1746 0 0.011286 1.57079632679 0 -0.158126830</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.011286</radius>
+              <length>4.050535</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_05_visual">
+          <pose>5.1746 0 0.011286 1.57079632679 0 -0.158126830</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.011286</radius>
+              <length>4.050535</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.42 0.15 0.02 1</ambient>
+            <diffuse>0.92 0.32 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_06_collision">
+          <pose>6.0441 0 0.013171 1.57079632679 0 0.206786610</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.013171</radius>
+              <length>4.087072</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_06_visual">
+          <pose>6.0441 0 0.013171 1.57079632679 0 0.206786610</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.013171</radius>
+              <length>4.087072</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.42 0.15 0.02 1</ambient>
+            <diffuse>0.92 0.32 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_07_collision">
+          <pose>6.9441 0 0.009312 1.57079632679 0 -0.148946398</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.009312</radius>
+              <length>4.044784</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_07_visual">
+          <pose>6.9441 0 0.009312 1.57079632679 0 -0.148946398</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.009312</radius>
+              <length>4.044784</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.42 0.15 0.02 1</ambient>
+            <diffuse>0.92 0.32 0.04 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_08_collision">
+          <pose>7.7072 0 0.007257 1.57079632679 0 0.161216063</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.007257</radius>
+              <length>4.052550</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_08_visual">
+          <pose>7.7072 0 0.007257 1.57079632679 0 0.161216063</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.007257</radius>
+              <length>4.052550</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.04 0.04 0.04 1</ambient>
+            <diffuse>0.08 0.08 0.08 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_09_collision">
+          <pose>8.7689 0 0.007639 1.57079632679 0 -0.259163941</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.007639</radius>
+              <length>4.138197</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_09_visual">
+          <pose>8.7689 0 0.007639 1.57079632679 0 -0.259163941</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.007639</radius>
+              <length>4.138197</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.04 0.04 0.04 1</ambient>
+            <diffuse>0.08 0.08 0.08 1</diffuse>
+          </material>
+        </visual>
+        <collision name="cable_10_collision">
+          <pose>9.9741 0 0.010129 1.57079632679 0 0.227416402</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.010129</radius>
+              <length>4.105713</length>
+            </cylinder>
+          </geometry>
+          <surface>
+            <friction>
+              <ode>
+                <mu>0.7998</mu>
+                <mu2>0.7998</mu2>
+              </ode>
+            </friction>
+          </surface>
+        </collision>
+        <visual name="cable_10_visual">
+          <pose>9.9741 0 0.010129 1.57079632679 0 0.227416402</pose>
+          <geometry>
+            <cylinder>
+              <radius>0.010129</radius>
+              <length>4.105713</length>
+            </cylinder>
+          </geometry>
+          <material>
+            <ambient>0.42 0.15 0.02 1</ambient>
+            <diffuse>0.92 0.32 0.04 1</diffuse>
+          </material>
+        </visual>
+      </link>
+    </model>
+  </world>
+</sdf>

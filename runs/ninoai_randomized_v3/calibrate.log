@@ -1,0 +1,26 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_trainer.py", line 1901, in <module>
+    raise SystemExit(main())
+                     ^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_trainer.py", line 1847, in main
+    gov_json = stage_calibrate(
+               ^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_trainer.py", line 1569, in stage_calibrate
+    m = gz_env.evaluate_episode(
+        ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1569, in evaluate_episode
+    _, metrics = self.collect_episode(
+                 ^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1423, in collect_episode
+    next_snap, info = self.step_world(
+                      ^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 1223, in step_world
+    stats = self._pause_barrier(expected_iterations=expected_iter)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 965, in _pause_barrier
+    self._wait_until(ready, self.step_timeout_s, "Gazebo pause barrier")
+  File "/home/tuanmac/ninorobot/src/nino_ai/nino_ai/gazebo_env.py", line 935, in _wait_until
+    raise RuntimeError(f"Gazebo launch exited prematurely ({self._proc.returncode}) while waiting for {label}")
+RuntimeError: Gazebo launch exited prematurely (0) while waiting for Gazebo pause barrier

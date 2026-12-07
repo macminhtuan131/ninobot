@@ -1,0 +1,514 @@
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass, field, fields, replace
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any, Mapping
+
+import torch
+import yaml
+
+from .contracts import (
+    FEATURE_DIM,
+    OperatingEnvelope,
+    _sha256_canonical,
+    contract_identity,
+    is_finite_number,
+)
+from .governor import GovernorConfig, RiskWeights
+from .learning import RecurrentSACConfig
+from .reward import RewardConfig
+
+_PACKAGE_ROOT = Path(__file__).resolve().parent.parent
+_TOP_LEVEL_SECTIONS = frozenset({"envelope", "governor", "sac", "reward", "gazebo", "training"})
+
+
+class _UniqueKeysLoader(yaml.SafeLoader):
+    pass
+
+
+def _construct_unique_mapping(loader: yaml.SafeLoader, node: yaml.Node) -> dict[str, Any]:
+    pairs = loader.construct_pairs(node, deep=True)
+    keys: set[str] = set()
+    for key, _ in pairs:
+        if type(key) is not str or key in keys:
+            raise ValueError(f"Configuration mapping keys must be unique strings, got {key!r}")
+        keys.add(key)
+    return dict(pairs)
+
+
+_UniqueKeysLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, _construct_unique_mapping)
+
+
+def expected_policy_obs_dim(encoder_latent_dim: int) -> int:
+    if type(encoder_latent_dim) is not int or encoder_latent_dim < 1:
+        raise ValueError("encoder_latent_dim must be an integer >= 1")
+    # Mirrors NinoAIRuntime.policy_obs_dim without importing runtime.py (avoids circular imports).
+    return encoder_latent_dim + FEATURE_DIM + 12
+
+
+def _require_mapping(value: Any, name: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{name} must be a mapping")
+    return value
+
+
+def _reject_unknown_keys(mapping: Mapping[str, Any], allowed: set[str], section: str) -> None:
+    unknown = set(mapping.keys()) - allowed
+    if unknown:
+        raise ValueError(f"Unknown keys in {section}: {sorted(unknown)}")
+
+
+def _coerce_float(value: Any, name: str) -> float:
+    if not is_finite_number(value):
+        raise ValueError(f"{name} must be a finite number, got {value!r}")
+    return float(value)
+
+
+def _require_int(value: Any, name: str) -> int:
+    if type(value) is not int:
+        raise ValueError(f"{name} must be an integer, got {value!r}")
+    return value
+
+
+def _require_bool(value: Any, name: str) -> bool:
+    if type(value) is not bool:
+        raise ValueError(f"{name} must be a boolean, got {value!r}")
+    return value
+
+
+def _require_nonempty_str(value: Any, name: str) -> str:
+    if type(value) is not str or not value.strip():
+        raise ValueError(f"{name} must be a non-empty string, got {value!r}")
+    return value
+
+
+def _coerce_fields(
+    raw: Mapping[str, Any],
+    section: str,
+    *,
+    allowed: set[str],
+    float_fields: set[str] = frozenset(),
+    int_fields: set[str] = frozenset(),
+    bool_fields: set[str] = frozenset(),
+    str_fields: set[str] = frozenset(),
+    nullable_float_fields: set[str] = frozenset(),
+    nullable_int_fields: set[str] = frozenset(),
+    nullable_str_fields: set[str] = frozenset(),
+    passthrough_fields: set[str] = frozenset(),
+) -> dict[str, Any]:
+    _reject_unknown_keys(raw, allowed, section)
+    out: dict[str, Any] = {}
+    for key, val in raw.items():
+        fqn = f"{section}.{key}"
+        if key in passthrough_fields:
+            out[key] = val
+        elif key in float_fields:
+            out[key] = _coerce_float(val, fqn)
+        elif key in int_fields:
+            out[key] = _require_int(val, fqn)
+        elif key in bool_fields:
+            out[key] = _require_bool(val, fqn)
+        elif key in str_fields:
+            out[key] = _require_nonempty_str(val, fqn)
+        elif key in nullable_float_fields:
+            out[key] = None if val is None else _coerce_float(val, fqn)
+        elif key in nullable_int_fields:
+            out[key] = None if val is None else _require_int(val, fqn)
+        elif key in nullable_str_fields:
+            out[key] = None if val is None else _require_nonempty_str(val, fqn)
+    return out
+
+
+@dataclass(frozen=True)
+class GazeboTaskConfig:
+    cruise_m_s: float = 0.75
+    route_length_m: float = 11.0
+    max_path_deviation_m: float = 0.20
+    deadline_s: float = 45.0
+    kp_y: float = 2.60
+    kp_yaw: float = 2.20
+    kd_yaw: float = 0.18
+    goal_xy_tolerance_m: float = 0.25
+    worlds: tuple[str, ...] = ("long_hall", "ramp_7cm", "long_hall", "pothole_2cm")
+    effort_drive_config: str = "config/effort_drive_matched_075ms.yaml"
+    urdf_file: str | None = None
+    world_name: str = "long_hall"
+    ros_domain_id: int = 139
+    headless: bool = True
+    startup_timeout_s: float = 45.0
+    step_timeout_s: float = 5.0
+
+    def __post_init__(self) -> None:
+        for name in (
+            "cruise_m_s",
+            "route_length_m",
+            "max_path_deviation_m",
+            "deadline_s",
+            "kp_y",
+            "kp_yaw",
+            "goal_xy_tolerance_m",
+            "startup_timeout_s",
+            "step_timeout_s",
+        ):
+            val = _coerce_float(getattr(self, name), f"gazebo.{name}")
+            if val <= 0.0:
+                raise ValueError(f"gazebo.{name} must be strictly positive")
+            object.__setattr__(self, name, val)
+
+        kd_yaw_val = _coerce_float(self.kd_yaw, "gazebo.kd_yaw")
+        if kd_yaw_val < 0.0:
+            raise ValueError("gazebo.kd_yaw must be non-negative")
+        object.__setattr__(self, "kd_yaw", kd_yaw_val)
+
+        if self.goal_xy_tolerance_m >= self.route_length_m:
+            raise ValueError("gazebo.goal_xy_tolerance_m must be strictly less than gazebo.route_length_m")
+
+        if not isinstance(self.worlds, (list, tuple)):
+            raise ValueError("gazebo.worlds must be a sequence of non-empty strings")
+        worlds_tuple = tuple(self.worlds)
+        if not worlds_tuple:
+            raise ValueError("gazebo.worlds must not be empty")
+        for idx, world in enumerate(worlds_tuple):
+            _require_nonempty_str(world, f"gazebo.worlds[{idx}]")
+        object.__setattr__(self, "worlds", worlds_tuple)
+
+        _require_nonempty_str(self.effort_drive_config, "gazebo.effort_drive_config")
+        if self.urdf_file is not None:
+            _require_nonempty_str(self.urdf_file, "gazebo.urdf_file")
+        _require_nonempty_str(self.world_name, "gazebo.world_name")
+
+        domain_id = _require_int(self.ros_domain_id, "gazebo.ros_domain_id")
+        if domain_id < 0:
+            raise ValueError("gazebo.ros_domain_id must be >= 0")
+        _require_bool(self.headless, "gazebo.headless")
+
+
+@dataclass(frozen=True)
+class TrainingConfig:
+    seed: int = 42
+    total_episodes: int = 200
+    updates_per_episode: int = 16
+    history_len: int = 5
+    encoder_hidden_dim: int = 64
+    encoder_latent_dim: int = 32
+    wm_ensemble_size: int = 5
+    wm_hidden_dim: int = 128
+    window_per_world: int = 2
+    keep_top_k: int = 5
+
+    def __post_init__(self) -> None:
+        for f in fields(self):
+            val = _require_int(getattr(self, f.name), f"training.{f.name}")
+            min_val = 0 if f.name in ("seed", "updates_per_episode") else 1
+            if val < min_val:
+                raise ValueError(f"training.{f.name} must be >= {min_val}")
+        if not (3 <= self.wm_ensemble_size <= 5):
+            raise ValueError("training.wm_ensemble_size must lie in [3, 5]")
+
+
+@dataclass(frozen=True)
+class NinoAIExperimentConfig:
+    envelope: OperatingEnvelope
+    governor: GovernorConfig
+    sac: RecurrentSACConfig
+    reward: RewardConfig
+    gazebo: GazeboTaskConfig
+    training: TrainingConfig
+    config_sha256: str = ""
+    contract: Mapping[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        if type(self.config_sha256) is not str:
+            raise ValueError("config_sha256 must be a string")
+        if not isinstance(self.contract, Mapping):
+            raise ValueError("contract must be a mapping")
+        object.__setattr__(self, "contract", MappingProxyType(dict(self.contract)))
+
+
+def _resolve_existing_file(raw_path: str, *, config_dir: Path | None, field_name: str) -> str:
+    path_str = _require_nonempty_str(raw_path, field_name)
+    candidate = Path(path_str)
+    if candidate.is_absolute():
+        if candidate.is_file():
+            return str(candidate.resolve())
+        if candidate.exists():
+            raise ValueError(f"{field_name} is not a file: {candidate}")
+        raise FileNotFoundError(f"{field_name} file not found: {candidate}")
+
+    search_roots = [root for root in (config_dir, _PACKAGE_ROOT) if root is not None]
+    non_file_hit: Path | None = None
+    for root in search_roots:
+        resolved = (root / candidate).resolve()
+        if resolved.is_file():
+            return str(resolved)
+        if resolved.exists() and non_file_hit is None:
+            non_file_hit = resolved
+
+    if non_file_hit is not None:
+        raise ValueError(f"{field_name} is not a file: {non_file_hit}")
+    raise FileNotFoundError(f"{field_name} file not found: {path_str}")
+
+
+def _validate_torch_device(device: str) -> None:
+    _require_nonempty_str(device, "sac.device")
+    try:
+        torch.device(device)
+    except (RuntimeError, TypeError, ValueError) as err:
+        raise ValueError(f"Invalid sac.device {device!r}: {err}") from err
+
+
+def _validate_with_config_dir(
+    cfg: NinoAIExperimentConfig,
+    *,
+    config_dir: Path | None,
+) -> NinoAIExperimentConfig:
+    if not isinstance(cfg, NinoAIExperimentConfig):
+        raise ValueError("cfg must be a NinoAIExperimentConfig")
+    if not isinstance(cfg.envelope, OperatingEnvelope):
+        raise ValueError("envelope must be an OperatingEnvelope")
+    if not isinstance(cfg.governor, GovernorConfig):
+        raise ValueError("governor must be a GovernorConfig")
+    if not isinstance(cfg.governor.weights, RiskWeights):
+        raise ValueError("governor.weights must be a RiskWeights")
+    if not isinstance(cfg.sac, RecurrentSACConfig):
+        raise ValueError("sac must be a RecurrentSACConfig")
+    if not isinstance(cfg.reward, RewardConfig):
+        raise ValueError("reward must be a RewardConfig")
+    if not isinstance(cfg.gazebo, GazeboTaskConfig):
+        raise ValueError("gazebo must be a GazeboTaskConfig")
+    if not isinstance(cfg.training, TrainingConfig):
+        raise ValueError("training must be a TrainingConfig")
+
+    if cfg.envelope.hardware_authorized:
+        raise ValueError("hardware_authorized=True is forbidden for Gazebo experiment configs")
+
+    _validate_torch_device(cfg.sac.device)
+
+    if cfg.gazebo.cruise_m_s > cfg.envelope.max_forward_m_s:
+        raise ValueError(
+            f"gazebo.cruise_m_s ({cfg.gazebo.cruise_m_s}) exceeds "
+            f"envelope.max_forward_m_s ({cfg.envelope.max_forward_m_s})"
+        )
+    if cfg.gazebo.route_length_m <= 0.0 or cfg.reward.route_length_m <= 0.0:
+        raise ValueError("route_length_m must be strictly positive")
+    if not cfg.gazebo.worlds:
+        raise ValueError("gazebo.worlds must not be empty")
+
+    expected_obs_dim = expected_policy_obs_dim(cfg.training.encoder_latent_dim)
+    if cfg.sac.obs_dim != expected_obs_dim:
+        raise ValueError(
+            f"sac.obs_dim ({cfg.sac.obs_dim}) != expected policy_obs_dim({cfg.training.encoder_latent_dim}) "
+            f"= {expected_obs_dim}"
+        )
+
+    effort_path = _resolve_existing_file(
+        cfg.gazebo.effort_drive_config,
+        config_dir=config_dir,
+        field_name="gazebo.effort_drive_config",
+    )
+    urdf_path = (
+        _resolve_existing_file(
+            cfg.gazebo.urdf_file,
+            config_dir=config_dir,
+            field_name="gazebo.urdf_file",
+        )
+        if cfg.gazebo.urdf_file is not None
+        else None
+    )
+    resolved_gazebo = replace(cfg.gazebo, effort_drive_config=effort_path, urdf_file=urdf_path)
+
+    contract_dict = contract_identity(cfg.envelope)
+    sha_payload = {
+        "envelope": asdict(cfg.envelope),
+        "governor": asdict(cfg.governor),
+        "sac": asdict(cfg.sac),
+        "reward": asdict(cfg.reward),
+        "gazebo": asdict(resolved_gazebo),
+        "training": asdict(cfg.training),
+        "contract_sha256": contract_dict["sha256"],
+    }
+    digest = _sha256_canonical(sha_payload)
+    return NinoAIExperimentConfig(
+        envelope=cfg.envelope,
+        governor=cfg.governor,
+        sac=cfg.sac,
+        reward=cfg.reward,
+        gazebo=resolved_gazebo,
+        training=cfg.training,
+        config_sha256=digest,
+        contract=MappingProxyType(contract_dict),
+    )
+
+
+def validate_experiment_config(cfg: NinoAIExperimentConfig) -> NinoAIExperimentConfig:
+    return _validate_with_config_dir(cfg, config_dir=None)
+
+
+def _parse_envelope(raw: Mapping[str, Any]) -> OperatingEnvelope:
+    env_fields = {f.name for f in fields(OperatingEnvelope)}
+    kwargs = _coerce_fields(
+        raw,
+        "envelope",
+        allowed=env_fields,
+        float_fields=env_fields - {"hardware_authorized"},
+        bool_fields={"hardware_authorized"},
+    )
+    return OperatingEnvelope(**kwargs)
+
+
+def _parse_governor(raw: Mapping[str, Any]) -> GovernorConfig:
+    gov_fields = {f.name for f in fields(GovernorConfig)}
+    int_fields = {"horizon", "num_mc_samples"}
+    str_fields = {"fallback_mode"}
+    kwargs = _coerce_fields(
+        raw,
+        "governor",
+        allowed=gov_fields,
+        float_fields=gov_fields - int_fields - str_fields - {"weights"},
+        int_fields=int_fields,
+        str_fields=str_fields,
+        passthrough_fields={"weights"},
+    )
+    if "weights" in kwargs:
+        raw_weights = _require_mapping(kwargs["weights"], "governor.weights")
+        weight_fields = {f.name for f in fields(RiskWeights)}
+        weight_kwargs = _coerce_fields(
+            raw_weights,
+            "governor.weights",
+            allowed=weight_fields,
+            float_fields=weight_fields,
+        )
+        kwargs["weights"] = RiskWeights(**weight_kwargs)
+    return GovernorConfig(**kwargs)
+
+
+def _parse_sac(raw: Mapping[str, Any], encoder_latent_dim: int) -> RecurrentSACConfig:
+    sac_fields = {f.name for f in fields(RecurrentSACConfig)}
+    int_fields = {"action_dim", "hidden_dim", "mlp_dim", "seq_len", "burn_in", "batch_size", "max_episodes"}
+    float_fields = {"gamma", "tau", "actor_lr", "critic_lr", "alpha_lr", "init_alpha", "grad_clip_norm"}
+    kwargs = _coerce_fields(
+        raw,
+        "sac",
+        allowed=sac_fields,
+        float_fields=float_fields,
+        int_fields=int_fields,
+        str_fields={"device"},
+        nullable_int_fields={"obs_dim"},
+        nullable_float_fields={"target_entropy"},
+    )
+    if kwargs.get("obs_dim") is None:
+        kwargs["obs_dim"] = expected_policy_obs_dim(encoder_latent_dim)
+    return RecurrentSACConfig(**kwargs)
+
+
+def _parse_reward(raw: Mapping[str, Any]) -> RewardConfig:
+    reward_fields = {f.name for f in fields(RewardConfig)}
+    kwargs = _coerce_fields(
+        raw,
+        "reward",
+        allowed=reward_fields,
+        float_fields=reward_fields,
+    )
+    return RewardConfig(**kwargs)
+
+
+def _parse_gazebo(raw: Mapping[str, Any]) -> GazeboTaskConfig:
+    gazebo_fields = {f.name for f in fields(GazeboTaskConfig)}
+    float_fields = {
+        "cruise_m_s",
+        "route_length_m",
+        "max_path_deviation_m",
+        "deadline_s",
+        "kp_y",
+        "kp_yaw",
+        "kd_yaw",
+        "goal_xy_tolerance_m",
+        "startup_timeout_s",
+        "step_timeout_s",
+    }
+    kwargs = _coerce_fields(
+        raw,
+        "gazebo",
+        allowed=gazebo_fields,
+        float_fields=float_fields,
+        int_fields={"ros_domain_id"},
+        bool_fields={"headless"},
+        str_fields={"effort_drive_config", "world_name"},
+        nullable_str_fields={"urdf_file"},
+        passthrough_fields={"worlds"},
+    )
+    return GazeboTaskConfig(**kwargs)
+
+
+def _parse_training(raw: Mapping[str, Any]) -> TrainingConfig:
+    training_fields = {f.name for f in fields(TrainingConfig)}
+    kwargs = _coerce_fields(
+        raw,
+        "training",
+        allowed=training_fields,
+        int_fields=training_fields,
+    )
+    return TrainingConfig(**kwargs)
+
+
+def load_experiment_config(yaml_path: str | Path) -> NinoAIExperimentConfig:
+    if isinstance(yaml_path, str):
+        if not yaml_path.strip():
+            raise ValueError("yaml_path must be a non-empty path")
+        path = Path(yaml_path)
+    elif isinstance(yaml_path, Path):
+        path = yaml_path
+    else:
+        raise ValueError(f"yaml_path must be str or Path, got {type(yaml_path).__name__}")
+
+    if not path.is_absolute() and not path.exists():
+        pkg_candidate = _PACKAGE_ROOT / path
+        if pkg_candidate.exists():
+            path = pkg_candidate
+
+    if not path.exists():
+        raise FileNotFoundError(f"Experiment config not found: {path}")
+    if not path.is_file():
+        raise ValueError(f"Experiment config path is not a file: {path}")
+
+    resolved_yaml = path.resolve()
+    try:
+        raw_root = yaml.load(resolved_yaml.read_text(encoding="utf-8"), Loader=_UniqueKeysLoader)
+    except yaml.YAMLError as err:
+        raise ValueError(f"Malformed YAML in {resolved_yaml}: {err}") from err
+
+    root = _require_mapping(raw_root, "experiment config root")
+    missing = _TOP_LEVEL_SECTIONS - set(root.keys())
+    unknown = set(root.keys()) - _TOP_LEVEL_SECTIONS
+    if missing or unknown:
+        raise ValueError(
+            f"Experiment config sections mismatch (missing={sorted(missing)}, unknown={sorted(unknown)})"
+        )
+
+    training = _parse_training(_require_mapping(root["training"], "training"))
+    envelope = _parse_envelope(_require_mapping(root["envelope"], "envelope"))
+    governor = _parse_governor(_require_mapping(root["governor"], "governor"))
+    sac = _parse_sac(_require_mapping(root["sac"], "sac"), training.encoder_latent_dim)
+    reward = _parse_reward(_require_mapping(root["reward"], "reward"))
+    gazebo = _parse_gazebo(_require_mapping(root["gazebo"], "gazebo"))
+
+    cfg = NinoAIExperimentConfig(
+        envelope=envelope,
+        governor=governor,
+        sac=sac,
+        reward=reward,
+        gazebo=gazebo,
+        training=training,
+    )
+    return _validate_with_config_dir(cfg, config_dir=resolved_yaml.parent)
+
+
+__all__ = [
+    "GazeboTaskConfig",
+    "NinoAIExperimentConfig",
+    "TrainingConfig",
+    "expected_policy_obs_dim",
+    "load_experiment_config",
+    "validate_experiment_config",
+]
