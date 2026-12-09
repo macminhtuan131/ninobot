@@ -140,6 +140,184 @@ def _require_finite(name: str, value: float) -> float:
     return out
 
 
+def _parse_bool(raw: Any) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    if not isinstance(raw, str):
+        raise ValueError(f"Expected boolean string, got {raw!r}")
+    token = raw.strip().lower()
+    if token in ("1", "true"):
+        return True
+    if token in ("0", "false"):
+        return False
+    raise ValueError(f"Invalid boolean token: {raw!r}")
+
+
+def _parse_optional_float(raw: Any) -> float:
+    if not isinstance(raw, str):
+        raise ValueError(f"Expected string for float field, got {raw!r}")
+    token = raw.strip()
+    if token == "":
+        return math.nan
+    return _require_finite("float", float(token))
+
+
+def _parse_score(raw: Any) -> tuple[float, float, float] | None:
+    if not isinstance(raw, (list, tuple)) or len(raw) != 3:
+        return None
+    try:
+        s0 = round(_require_finite("score[0]", float(raw[0])), 6)
+        s1 = _require_finite("score[1]", float(raw[1]))
+        s2 = _require_finite("score[2]", float(raw[2]))
+    except (TypeError, ValueError):
+        return None
+    return (s0, s1, s2)
+
+
+def _parse_non_negative_int(raw: Any) -> int | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    try:
+        val = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return val if val >= 0 else None
+
+
+def _parse_best_info(info_path: Path) -> dict[str, Any] | None:
+    try:
+        raw = json.loads(info_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return None
+    if not isinstance(raw, Mapping):
+        return None
+    step = _parse_non_negative_int(raw.get("step"))
+    if step is None:
+        return None
+    score = _parse_score(raw.get("score"))
+    if score is None:
+        try:
+            wpr = _require_finite("window_pass_rate", float(raw["window_pass_rate"]))
+            mr = _require_finite("mean_reward", float(raw["mean_reward"]))
+            maz = _require_finite("mean_az_rms", float(raw["mean_az_rms"]))
+            score = (round(wpr, 6), mr, -maz)
+        except (KeyError, TypeError, ValueError):
+            return None
+    ep_idx = _parse_non_negative_int(raw.get("episode_idx")) or 0
+    try:
+        window_pass_rate = float(raw["window_pass_rate"]) if "window_pass_rate" in raw else score[0]
+        mean_reward = float(raw["mean_reward"]) if "mean_reward" in raw else score[1]
+        mean_rmse_ct_cm = float(raw["mean_rmse_ct_cm"]) if raw.get("mean_rmse_ct_cm") is not None else math.nan
+        mean_az_rms = float(raw["mean_az_rms"]) if "mean_az_rms" in raw else -score[2]
+    except (TypeError, ValueError):
+        window_pass_rate = score[0]
+        mean_reward = score[1]
+        mean_rmse_ct_cm = math.nan
+        mean_az_rms = -score[2]
+    timestamp = str(raw.get("timestamp") or datetime.now(timezone.utc).isoformat())
+    return {
+        "step": step,
+        "episode_idx": ep_idx,
+        "score": score,
+        "window_pass_rate": window_pass_rate,
+        "mean_reward": mean_reward,
+        "mean_rmse_ct_cm": mean_rmse_ct_cm,
+        "mean_az_rms": mean_az_rms,
+        "timestamp": timestamp,
+    }
+
+
+def _parse_csv_row(
+    row: Mapping[str, Any],
+    fieldnames: Sequence[str] | None = None,
+) -> EpisodeMetricsRecord | None:
+    if None in row:
+        return None
+    if fieldnames is not None and any(row.get(col) is None for col in fieldnames):
+        return None
+    try:
+        raw_step = row.get("step")
+        raw_ep_idx = row.get("episode_idx")
+        raw_world = row.get("world")
+        raw_outcome = row.get("outcome")
+        raw_ep_steps = row.get("ep_steps")
+        if (
+            not isinstance(raw_step, str)
+            or not isinstance(raw_ep_idx, str)
+            or not isinstance(raw_world, str)
+            or not isinstance(raw_outcome, str)
+            or not isinstance(raw_ep_steps, str)
+        ):
+            return None
+        world = raw_world.strip()
+        if not world:
+            return None
+        step = _parse_non_negative_int(raw_step.strip())
+        episode_idx = _parse_non_negative_int(raw_ep_idx.strip())
+        ep_steps = _parse_non_negative_int(raw_ep_steps.strip())
+        if step is None or episode_idx is None or ep_steps is None:
+            return None
+
+        mission_pass = _parse_bool(row.get("mission_pass"))
+        ep_reward = _require_finite("ep_reward", float(row["ep_reward"]))
+        rmse_ct_cm = _require_finite("rmse_ct_cm", float(row["rmse_ct_cm"]))
+        max_ct_cm = _require_finite("max_ct_cm", float(row["max_ct_cm"]))
+        ay_rms = _require_finite("ay_rms", float(row["ay_rms"]))
+        az_rms = _require_finite("az_rms", float(row["az_rms"]))
+
+        window_ready = _parse_bool(row["window_ready"]) if "window_ready" in row else False
+        window_pass_rate = _parse_optional_float(row["window_pass_rate"]) if "window_pass_rate" in row else math.nan
+        mean_reward = _parse_optional_float(row["mean_reward"]) if "mean_reward" in row else math.nan
+        mean_rmse_ct_cm = _parse_optional_float(row["mean_rmse_ct_cm"]) if "mean_rmse_ct_cm" in row else math.nan
+        mean_az_rms = _parse_optional_float(row["mean_az_rms"]) if "mean_az_rms" in row else math.nan
+        is_new_best = _parse_bool(row["is_new_best"]) if "is_new_best" in row else False
+
+        extra: Mapping[str, Any] | None = None
+        if "extra_json" in row:
+            raw_extra = row["extra_json"]
+            if not isinstance(raw_extra, str):
+                return None
+            extra_str = raw_extra.strip()
+            if extra_str:
+                parsed_extra = json.loads(extra_str)
+                if not isinstance(parsed_extra, Mapping):
+                    return None
+                extra = parsed_extra
+
+        candidate_score: tuple[float, float, float] | None = None
+        if (
+            window_ready
+            and math.isfinite(window_pass_rate)
+            and math.isfinite(mean_reward)
+            and math.isfinite(mean_az_rms)
+        ):
+            candidate_score = (round(window_pass_rate, 6), float(mean_reward), float(-mean_az_rms))
+
+        return EpisodeMetricsRecord(
+            step=step,
+            episode_idx=episode_idx,
+            world=world,
+            outcome=raw_outcome,
+            mission_pass=mission_pass,
+            ep_reward=ep_reward,
+            ep_steps=ep_steps,
+            rmse_ct_cm=rmse_ct_cm,
+            max_ct_cm=max_ct_cm,
+            ay_rms=ay_rms,
+            az_rms=az_rms,
+            window_ready=window_ready,
+            window_pass_rate=window_pass_rate,
+            mean_reward=mean_reward,
+            mean_rmse_ct_cm=mean_rmse_ct_cm,
+            mean_az_rms=mean_az_rms,
+            is_new_best=is_new_best,
+            candidate_score=candidate_score,
+            extra=extra,
+        )
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return None
+
+
 class BestConvergenceTracker:
     """Track per-terrain rolling convergence and atomically persist top-k best checkpoints."""
 
@@ -188,33 +366,155 @@ class BestConvergenceTracker:
         self._load_persistent_state()
         self._ensure_csv_header()
 
+    def _write_state(
+        self,
+        *,
+        best_score: tuple[float, float, float],
+        best_step: int,
+        window_pass_rate: float,
+        mean_reward: float,
+        mean_rmse_ct_cm: float,
+        mean_az_rms: float,
+        episode_idx: int,
+        timestamp: str,
+    ) -> None:
+        state = {
+            "best_score": [best_score[0], best_score[1], best_score[2]],
+            "best_step": int(best_step),
+            "window_pass_rate": float(window_pass_rate) if math.isfinite(window_pass_rate) else None,
+            "mean_reward": float(mean_reward) if math.isfinite(mean_reward) else None,
+            "mean_rmse_ct_cm": float(mean_rmse_ct_cm) if math.isfinite(mean_rmse_ct_cm) else None,
+            "mean_az_rms": float(mean_az_rms) if math.isfinite(mean_az_rms) else None,
+            "episode_idx": int(episode_idx),
+            "timestamp": timestamp,
+        }
+        _atomic_write_text(self.state_path, json.dumps(state, indent=2))
+
     def _load_persistent_state(self) -> None:
         if self.state_path.is_file():
             try:
                 state = json.loads(self.state_path.read_text(encoding="utf-8"))
-                raw_score = state.get("best_score")
-                if isinstance(raw_score, (list, tuple)) and len(raw_score) == 3:
-                    self.best_score = (
-                        round(float(raw_score[0]), 6),
-                        float(raw_score[1]),
-                        float(raw_score[2]),
-                    )
-                if state.get("best_step") is not None:
-                    self.best_step = int(state["best_step"])
-                if state.get("episode_idx") is not None:
-                    self.episode_idx = max(self.episode_idx, int(state["episode_idx"]))
-            except Exception:
+                if isinstance(state, Mapping):
+                    ep_idx = _parse_non_negative_int(state.get("episode_idx"))
+                    if ep_idx is not None:
+                        self.episode_idx = max(self.episode_idx, ep_idx)
+                    parsed_score = _parse_score(state.get("best_score"))
+                    parsed_step = _parse_non_negative_int(state.get("best_step"))
+                    if parsed_score is not None and parsed_step is not None:
+                        self.best_score = parsed_score
+                        self.best_step = parsed_step
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
                 pass
 
+        best_csv_candidate: tuple[tuple[float, float, float], int, EpisodeMetricsRecord] | None = None
         if self.csv_path.is_file() and self.csv_path.stat().st_size > 0:
             try:
-                with self.csv_path.open("r", encoding="utf-8", newline="") as f:
-                    for row in csv.DictReader(f):
-                        ep_val = row.get("episode_idx")
-                        if ep_val:
-                            self.episode_idx = max(self.episode_idx, int(ep_val))
-            except Exception:
+                with self.csv_path.open("r", encoding="utf-8", errors="replace", newline="") as f:
+                    reader = csv.DictReader(f)
+                    fieldnames = reader.fieldnames
+                    if fieldnames:
+                        while True:
+                            try:
+                                row = next(reader)
+                            except StopIteration:
+                                break
+                            except csv.Error:
+                                continue
+                            record = _parse_csv_row(row, fieldnames)
+                            if record is None:
+                                continue
+                            self.episode_idx = max(self.episode_idx, record.episode_idx)
+                            if record.world in self._world_buffers:
+                                self._world_buffers[record.world].append(record)
+                            if record.is_new_best and record.candidate_score is not None:
+                                if best_csv_candidate is None or (record.candidate_score, record.step) > (
+                                    best_csv_candidate[0],
+                                    best_csv_candidate[1],
+                                ):
+                                    best_csv_candidate = (record.candidate_score, record.step, record)
+            except OSError:
                 pass
+
+        best_model_info: dict[str, Any] | None = None
+        bm_info_path = self.best_model_dir / "best_info.json"
+        if bm_info_path.is_file():
+            best_model_info = _parse_best_info(bm_info_path)
+            if best_model_info is not None:
+                self.episode_idx = max(self.episode_idx, best_model_info["episode_idx"])
+
+        best_ckpt_snap: tuple[tuple[float, float, float], int, Path, dict[str, Any]] | None = None
+        if self.checkpoints_dir.is_dir():
+            for entry in self.checkpoints_dir.iterdir():
+                if not entry.is_dir() or not entry.name.startswith("step_"):
+                    continue
+                info_path = entry / "best_info.json"
+                if not info_path.is_file():
+                    continue
+                info = _parse_best_info(info_path)
+                if info is None:
+                    continue
+                self.episode_idx = max(self.episode_idx, info["episode_idx"])
+                key = (info["score"], info["step"])
+                if best_ckpt_snap is None or key > (best_ckpt_snap[0], best_ckpt_snap[1]):
+                    best_ckpt_snap = (info["score"], info["step"], entry, info)
+
+        if best_ckpt_snap is not None:
+            ckpt_score, ckpt_step, ckpt_dir, ckpt_info = best_ckpt_snap
+            if self.best_score is None or ckpt_score > self.best_score:
+                self.best_score = ckpt_score
+                self.best_step = ckpt_step
+                if (
+                    best_model_info is None
+                    or best_model_info["step"] != ckpt_step
+                    or best_model_info["score"] != ckpt_score
+                ):
+                    self._sync_best_model_dir(ckpt_dir)
+                self._write_state(
+                    best_score=ckpt_score,
+                    best_step=ckpt_step,
+                    window_pass_rate=ckpt_info["window_pass_rate"],
+                    mean_reward=ckpt_info["mean_reward"],
+                    mean_rmse_ct_cm=ckpt_info["mean_rmse_ct_cm"],
+                    mean_az_rms=ckpt_info["mean_az_rms"],
+                    episode_idx=self.episode_idx,
+                    timestamp=ckpt_info["timestamp"],
+                )
+
+        if best_model_info is not None:
+            bm_score = best_model_info["score"]
+            bm_step = best_model_info["step"]
+            if self.best_score is None or bm_score > self.best_score:
+                self.best_score = bm_score
+                self.best_step = bm_step
+                self._write_state(
+                    best_score=bm_score,
+                    best_step=bm_step,
+                    window_pass_rate=best_model_info["window_pass_rate"],
+                    mean_reward=best_model_info["mean_reward"],
+                    mean_rmse_ct_cm=best_model_info["mean_rmse_ct_cm"],
+                    mean_az_rms=best_model_info["mean_az_rms"],
+                    episode_idx=self.episode_idx,
+                    timestamp=best_model_info["timestamp"],
+                )
+
+        if self.best_score is None and best_csv_candidate is not None:
+            has_best_model_files = self.best_model_dir.is_dir() and any(
+                p.is_file() and not p.name.endswith(".tmp") for p in self.best_model_dir.rglob("*")
+            )
+            if has_best_model_files:
+                csv_score, csv_step, csv_record = best_csv_candidate
+                self.best_score = csv_score
+                self.best_step = csv_step
+                self._write_state(
+                    best_score=csv_score,
+                    best_step=csv_step,
+                    window_pass_rate=csv_record.window_pass_rate,
+                    mean_reward=csv_record.mean_reward,
+                    mean_rmse_ct_cm=csv_record.mean_rmse_ct_cm,
+                    mean_az_rms=csv_record.mean_az_rms,
+                    episode_idx=self.episode_idx,
+                    timestamp=datetime.now(timezone.utc).isoformat(),
+                )
 
     def _ensure_csv_header(self) -> None:
         if not self.csv_path.exists() or self.csv_path.stat().st_size == 0:
@@ -311,18 +611,16 @@ class BestConvergenceTracker:
             raise
 
         self._sync_best_model_dir(snap_dir)
-
-        state = {
-            "best_score": [candidate_score[0], candidate_score[1], candidate_score[2]],
-            "best_step": int(step),
-            "window_pass_rate": float(window_pass_rate),
-            "mean_reward": float(mean_reward),
-            "mean_rmse_ct_cm": float(mean_rmse_ct_cm),
-            "mean_az_rms": float(mean_az_rms),
-            "episode_idx": int(episode_idx),
-            "timestamp": timestamp,
-        }
-        _atomic_write_text(self.state_path, json.dumps(state, indent=2))
+        self._write_state(
+            best_score=candidate_score,
+            best_step=step,
+            window_pass_rate=window_pass_rate,
+            mean_reward=mean_reward,
+            mean_rmse_ct_cm=mean_rmse_ct_cm,
+            mean_az_rms=mean_az_rms,
+            episode_idx=episode_idx,
+            timestamp=timestamp,
+        )
         self._prune_checkpoints()
 
     def _sync_best_model_dir(self, snap_dir: Path) -> None:
@@ -391,7 +689,14 @@ class BestConvergenceTracker:
             int(record.is_new_best),
             extra_str,
         ]
+        needs_newline = False
+        if self.csv_path.exists() and self.csv_path.stat().st_size > 0:
+            with self.csv_path.open("rb") as fb:
+                fb.seek(-1, os.SEEK_END)
+                needs_newline = fb.read(1) != b"\n"
         with self.csv_path.open("a", encoding="utf-8", newline="") as f:
+            if needs_newline:
+                f.write("\n")
             csv.writer(f).writerow(row)
             f.flush()
             os.fsync(f.fileno())

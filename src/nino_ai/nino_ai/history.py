@@ -82,6 +82,8 @@ def extract_physics_features(
         snap.pitch_rad,
         includes_gravity=snap.includes_gravity,
     )
+    if snap.window_az_peak_m_s2 is not None and abs(snap.window_az_peak_m_s2) > abs(v_accel):
+        v_accel = float(snap.window_az_peak_m_s2)
     lin_ax, lin_ay, lin_az = _linear_accel_body(
         snap.accel_xyz,
         snap.roll_rad,
@@ -102,9 +104,16 @@ def extract_physics_features(
                 prev.pitch_rad,
                 includes_gravity=prev.includes_gravity,
             )
+            if prev.window_az_peak_m_s2 is not None and abs(prev.window_az_peak_m_s2) > abs(prev_v_accel):
+                prev_v_accel = float(prev.window_az_peak_m_s2)
             vertical_jerk = (v_accel - prev_v_accel) / dt
 
     cmd_vel_residual = snap.prev_accepted_v_m_s - v_wheel
+    load_val = float(snap.motor_load_proxy)
+    if snap.window_sat_frac is not None:
+        load_val = max(load_val, float(snap.window_sat_frac))
+    if snap.window_torque_asym is not None:
+        load_val = max(load_val, min(5.0, float(snap.window_torque_asym) / 2.0))
 
     raw = (
         v_wheel,
@@ -118,7 +127,7 @@ def extract_physics_features(
         gx,
         gy,
         cmd_vel_residual,
-        snap.motor_load_proxy,
+        load_val,
         snap.nominal_v_m_s,
         snap.nominal_yaw_rad_s,
         snap.prev_requested_alpha,

@@ -15,6 +15,8 @@ from .contracts import (
     FEATURE_UNITS,
     PRED_STATE_DIM,
     PRED_STATE_NAMES,
+    PRIVILEGED_OBS_DIM,
+    PRIVILEGED_OBS_NAMES,
     CandidateProfile,
     GovernorDecision,
     HistoryBatch,
@@ -146,6 +148,7 @@ from .world_model import (
 
 __all__ = [
     "ALL_WORLD_SPECS",
+    "AdaptiveCurriculumState",
     "BestConvergenceTracker",
     "COLLECT_SCHEDULES",
     "CONTRACT_ID",
@@ -183,6 +186,8 @@ __all__ = [
     "OOD_SCENARIO_SPECS",
     "PRED_STATE_DIM",
     "PRED_STATE_NAMES",
+    "PRIVILEGED_OBS_DIM",
+    "PRIVILEGED_OBS_NAMES",
     "PathFollowerConfig",
     "PayloadSpec",
     "Q1_METRIC_KEYS",
@@ -309,6 +314,7 @@ __all__ = [
 
 # Keep CLI modules lazy so `python -W error -m nino_ai.<cli>` never emits runpy RuntimeWarning.
 _LAZY_SUBMODULE_EXPORTS: dict[str, str] = {
+    "AdaptiveCurriculumState": ".gazebo_trainer",
     "COLLECT_SCHEDULES": ".gazebo_trainer",
     "DEFAULT_GOVERNOR_PRESETS": ".gazebo_trainer",
     "FloorBoundedCandidateGenerator": ".gazebo_trainer",

@@ -138,6 +138,7 @@ class GazeboTaskConfig:
     headless: bool = True
     startup_timeout_s: float = 45.0
     step_timeout_s: float = 5.0
+    windowed_fast_telemetry: bool = False
 
     def __post_init__(self) -> None:
         for name in (
@@ -182,6 +183,7 @@ class GazeboTaskConfig:
         if domain_id < 0:
             raise ValueError("gazebo.ros_domain_id must be >= 0")
         _require_bool(self.headless, "gazebo.headless")
+        _require_bool(self.windowed_fast_telemetry, "gazebo.windowed_fast_telemetry")
 
 
 @dataclass(frozen=True)
@@ -385,8 +387,26 @@ def _parse_governor(raw: Mapping[str, Any]) -> GovernorConfig:
 
 def _parse_sac(raw: Mapping[str, Any], encoder_latent_dim: int) -> RecurrentSACConfig:
     sac_fields = {f.name for f in fields(RecurrentSACConfig)}
-    int_fields = {"action_dim", "hidden_dim", "mlp_dim", "seq_len", "burn_in", "batch_size", "max_episodes"}
-    float_fields = {"gamma", "tau", "actor_lr", "critic_lr", "alpha_lr", "init_alpha", "grad_clip_norm"}
+    int_fields = {
+        "action_dim",
+        "hidden_dim",
+        "mlp_dim",
+        "seq_len",
+        "burn_in",
+        "batch_size",
+        "max_episodes",
+        "privileged_obs_dim",
+    }
+    float_fields = {
+        "gamma",
+        "tau",
+        "actor_lr",
+        "critic_lr",
+        "alpha_lr",
+        "init_alpha",
+        "grad_clip_norm",
+        "event_sample_prob",
+    }
     kwargs = _coerce_fields(
         raw,
         "sac",
@@ -433,7 +453,7 @@ def _parse_gazebo(raw: Mapping[str, Any]) -> GazeboTaskConfig:
         allowed=gazebo_fields,
         float_fields=float_fields,
         int_fields={"ros_domain_id"},
-        bool_fields={"headless"},
+        bool_fields={"headless", "windowed_fast_telemetry"},
         str_fields={"effort_drive_config", "world_name"},
         nullable_str_fields={"urdf_file"},
         passthrough_fields={"worlds"},

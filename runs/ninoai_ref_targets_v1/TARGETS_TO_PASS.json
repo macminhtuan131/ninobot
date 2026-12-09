@@ -1,0 +1,277 @@
+{
+  "tune_worlds": [
+    "rand_cables_medium_s8001",
+    "rand_ramp_medium_s8002",
+    "rand_pothole_medium_s8003",
+    "rand_mixed_medium_s8004"
+  ],
+  "heldout_worlds": [
+    "rand_mixed_easy_s9001",
+    "rand_mixed_medium_s9002",
+    "rand_mixed_medium_s9003",
+    "rand_mixed_hard_s9004",
+    "rand_mixed_hard_s9005",
+    "rand_cables_hard_s9006"
+  ],
+  "selection_rule": "max pass_pct -> min (amcl_rmse_cm + az_rms) -> max avg_speed_m_s",
+  "tune_summary": {
+    "LQR_default": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 2.9855603276754326,
+      "ct_max_cm": 9.593813885885961,
+      "az_rms": 4.74201060500656,
+      "pareto_cost": 7.727570932681992,
+      "avg_speed_m_s": 0.6127976314443263,
+      "torque_rms_nm": 0.4731397492301539,
+      "sat_pct": 11.289254695664027
+    },
+    "LQR_stiff_yaw": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 2.8545652471967915,
+      "ct_max_cm": 11.165203366557751,
+      "az_rms": 4.335545355238823,
+      "pareto_cost": 7.190110602435615,
+      "avg_speed_m_s": 0.6084020512042093,
+      "torque_rms_nm": 0.48105049561477053,
+      "sat_pct": 13.104764420416746
+    },
+    "LQR_smooth": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 2.9828754843065117,
+      "ct_max_cm": 13.393323073397578,
+      "az_rms": 1.9174975200191493,
+      "pareto_cost": 4.900373004325661,
+      "avg_speed_m_s": 0.6099626509062135,
+      "torque_rms_nm": 0.4770480954676244,
+      "sat_pct": 11.02114875920859
+    },
+    "DEC_LADRC_b115": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 3.2388563540095374,
+      "ct_max_cm": 12.583075354308782,
+      "az_rms": 5.137392425686655,
+      "pareto_cost": 8.376248779696192,
+      "avg_speed_m_s": 0.6095501119698425,
+      "torque_rms_nm": 0.4891169924919604,
+      "sat_pct": 13.384242890724552
+    },
+    "DEC_LADRC_soft_lin": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 3.527307731388764,
+      "ct_max_cm": 14.378939910137262,
+      "az_rms": 2.89270116032693,
+      "pareto_cost": 6.420008891715694,
+      "avg_speed_m_s": 0.610298707998729,
+      "torque_rms_nm": 0.48972167589302606,
+      "sat_pct": 11.650695591104354
+    },
+    "DEC_LADRC_stiff_yaw": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 3.3005332870520934,
+      "ct_max_cm": 13.790368255107484,
+      "az_rms": 3.5309432988607026,
+      "pareto_cost": 6.831476585912796,
+      "avg_speed_m_s": 0.610229322092786,
+      "torque_rms_nm": 0.4884917676403634,
+      "sat_pct": 13.72809512497908
+    },
+    "SAC_SPEED_ONLY_default": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 3.7102120011992845,
+      "ct_max_cm": 18.883834760772935,
+      "az_rms": 2.900259577112947,
+      "pareto_cost": 6.610471578312231,
+      "avg_speed_m_s": 0.5801661663654747,
+      "torque_rms_nm": 0.4783351789372159,
+      "sat_pct": 12.700489566969415
+    },
+    "DEC_LADRC_SAC_default": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 2.7742935675097984,
+      "ct_max_cm": 11.288790607598788,
+      "az_rms": 2.6010855662328503,
+      "pareto_cost": 5.375379133742649,
+      "avg_speed_m_s": 0.5973052757447914,
+      "torque_rms_nm": 0.4874354264707551,
+      "sat_pct": 13.16793450374652
+    },
+    "DEC_LADRC_SAC_responsive": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 2.5942353893391843,
+      "ct_max_cm": 9.409038875805118,
+      "az_rms": 2.143059990301841,
+      "pareto_cost": 4.737295379641026,
+      "avg_speed_m_s": 0.5991898229338259,
+      "torque_rms_nm": 0.49062523566658034,
+      "sat_pct": 13.049942041656324
+    },
+    "DEC_LADRC_SAC_soft_lin": {
+      "n": 4,
+      "pass_count": 4,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 3.313238573636794,
+      "ct_max_cm": 15.177209154735838,
+      "az_rms": 3.4884009374884375,
+      "pareto_cost": 6.801639511125232,
+      "avg_speed_m_s": 0.600015331446293,
+      "torque_rms_nm": 0.4867199811408793,
+      "sat_pct": 11.828339116755895
+    }
+  },
+  "winners": {
+    "LQR": "LQR_smooth",
+    "PURE_DEC_LADRC": "DEC_LADRC_soft_lin",
+    "SAC_SPEED_ONLY": "SAC_SPEED_ONLY_default",
+    "DEC_LADRC_SAC": "DEC_LADRC_SAC_responsive"
+  },
+  "heldout_targets": {
+    "LQR": {
+      "winner": "LQR_smooth",
+      "n": 6,
+      "pass_count": 6,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 3.892787709697966,
+      "ct_max_cm": 13.987286224028361,
+      "az_rms": 5.7081423044987245,
+      "pareto_cost": 9.60093001419669,
+      "avg_speed_m_s": 0.603210727892311,
+      "torque_rms_nm": 0.4758431164837609,
+      "sat_pct": 14.835315026145304
+    },
+    "PURE_DEC_LADRC": {
+      "winner": "DEC_LADRC_soft_lin",
+      "n": 6,
+      "pass_count": 6,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 4.557894435056796,
+      "ct_max_cm": 14.462480906930164,
+      "az_rms": 5.066020484731768,
+      "pareto_cost": 9.623914919788565,
+      "avg_speed_m_s": 0.601421186682196,
+      "torque_rms_nm": 0.4741251038243747,
+      "sat_pct": 14.196456329728692
+    },
+    "SAC_SPEED_ONLY": {
+      "winner": "SAC_SPEED_ONLY_default",
+      "n": 6,
+      "pass_count": 5,
+      "pass_pct": 83.33333333333333,
+      "ct_rmse_cm": 4.267498286322712,
+      "ct_max_cm": 12.859829741230644,
+      "az_rms": 4.189937800065635,
+      "pareto_cost": 8.457436086388347,
+      "avg_speed_m_s": 0.5810584860959356,
+      "torque_rms_nm": 0.4645670420059966,
+      "sat_pct": 15.381591253395912
+    },
+    "DEC_LADRC_SAC": {
+      "winner": "DEC_LADRC_SAC_responsive",
+      "n": 6,
+      "pass_count": 6,
+      "pass_pct": 100.0,
+      "ct_rmse_cm": 3.861594722409567,
+      "ct_max_cm": 12.85108034252862,
+      "az_rms": 4.0480230166084885,
+      "pareto_cost": 7.9096177390180555,
+      "avg_speed_m_s": 0.5838307293015376,
+      "torque_rms_nm": 0.4688392544599422,
+      "sat_pct": 15.715710130650542
+    }
+  },
+  "ninoai_gen2_comparison": {
+    "tune": {
+      "NinoAI-B0": {
+        "n": 4,
+        "pass_count": 4,
+        "pass_pct": 100.0,
+        "ct_rmse_cm": 2.538405017437399,
+        "az_rms": 3.8332222631637576,
+        "pareto_cost": 6.371627280601157,
+        "avg_speed_m_s": 0.6369947979658588
+      },
+      "NinoAI-B1": {
+        "n": 4,
+        "pass_count": 4,
+        "pass_pct": 100.0,
+        "ct_rmse_cm": 1.6633930043169052,
+        "az_rms": 3.293220538667138,
+        "pareto_cost": 4.9566135429840426,
+        "avg_speed_m_s": 0.5589563586960136
+      },
+      "NinoAI-B4": {
+        "n": 4,
+        "pass_count": 4,
+        "pass_pct": 100.0,
+        "ct_rmse_cm": 1.7029948785512765,
+        "az_rms": 2.3452332165988663,
+        "pareto_cost": 4.048228095150143,
+        "avg_speed_m_s": 0.5763630082322553
+      },
+      "NinoAI-B8": {
+        "n": 4,
+        "pass_count": 4,
+        "pass_pct": 100.0,
+        "ct_rmse_cm": 1.8123342854653166,
+        "az_rms": 1.9925877895951474,
+        "pareto_cost": 3.804922075060464,
+        "avg_speed_m_s": 0.57467746443475
+      }
+    },
+    "randomized": {
+      "NinoAI-B0": {
+        "n": 6,
+        "pass_count": 6,
+        "pass_pct": 100.0,
+        "ct_rmse_cm": 4.2163819927681665,
+        "az_rms": 4.271484870055967,
+        "pareto_cost": 8.487866862824134,
+        "avg_speed_m_s": 0.5743522916532253
+      },
+      "NinoAI-B1": {
+        "n": 6,
+        "pass_count": 5,
+        "pass_pct": 83.33333333333333,
+        "ct_rmse_cm": 3.2704299574403657,
+        "az_rms": 2.301565278401681,
+        "pareto_cost": 5.571995235842047,
+        "avg_speed_m_s": 0.39329180263255065
+      },
+      "NinoAI-B4": {
+        "n": 6,
+        "pass_count": 5,
+        "pass_pct": 83.33333333333333,
+        "ct_rmse_cm": 2.459807499855797,
+        "az_rms": 3.127251453560676,
+        "pareto_cost": 5.587058953416473,
+        "avg_speed_m_s": 0.41320187436586314
+      },
+      "NinoAI-B8": {
+        "n": 6,
+        "pass_count": 6,
+        "pass_pct": 100.0,
+        "ct_rmse_cm": 3.249215730642104,
+        "az_rms": 3.5749177468312383,
+        "pareto_cost": 6.824133477473342,
+        "avg_speed_m_s": 0.47552081051719336
+      }
+    }
+  }
+}

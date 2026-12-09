@@ -472,6 +472,160 @@ def test_best_convergence_tracker_ranking_pruning_and_resume(tmp_path: Path) -> 
     assert resumed.episode_idx == 6
 
 
+def test_best_convergence_tracker_resume_repopulates_window_buffers(tmp_path: Path) -> None:
+    best_dir = tmp_path / "shot1_resume"
+    worlds = ("long_hall", "ramp_7cm", "pothole_2cm")
+
+    def make_saver(tag: str):
+        def _save(dst: Path) -> dict:
+            (dst / "model.pt").write_text(tag, encoding="utf-8")
+            return {"tag": tag}
+
+        return _save
+
+    tracker = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    partial_episodes = [
+        (100, "long_hall", 10.0, 1.0),
+        (200, "long_hall", 11.0, 0.9),
+        (300, "ramp_7cm", 12.0, 0.8),
+        (400, "ramp_7cm", 13.0, 0.7),
+        (500, "pothole_2cm", 14.0, 0.6),
+    ]
+    for step, world, reward, az in partial_episodes:
+        rec = tracker.record_episode(
+            step, world, "SUCCEEDED", True, reward, 100, 2.0, 4.0, 0.3, az, checkpoint_saver=make_saver(f"s{step}")
+        )
+        assert rec.window_ready is False
+        assert rec.is_new_best is False
+    assert tracker.best_step is None
+    assert not (best_dir / "best_model" / "model.pt").exists()
+
+    resumed = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    assert resumed.best_step is None
+    assert resumed.episode_idx == 5
+
+    rec6 = resumed.record_episode(
+        600, "pothole_2cm", "SUCCEEDED", True, 15.0, 100, 2.0, 4.0, 0.3, 0.5, checkpoint_saver=make_saver("s600")
+    )
+    assert rec6.window_ready is True
+    assert rec6.is_new_best is True
+    assert rec6.window_pass_rate == pytest.approx(1.0)
+    assert rec6.mean_reward == pytest.approx(12.5)
+    assert rec6.mean_az_rms == pytest.approx(0.75)
+    assert resumed.best_step == 600
+    assert (best_dir / "best_model" / "model.pt").read_text(encoding="utf-8") == "s600"
+
+    state = json.loads((best_dir / "best_state.json").read_text(encoding="utf-8"))
+    assert state["best_step"] == 600
+    assert state["best_score"] == pytest.approx([1.0, 12.5, -0.75])
+
+
+def test_best_convergence_tracker_idempotent_multi_restart_preservation(tmp_path: Path) -> None:
+    best_dir = tmp_path / "multi_restart"
+    worlds = ("long_hall", "ramp_7cm", "pothole_2cm")
+
+    def make_saver(tag: str):
+        def _save(dst: Path) -> dict:
+            (dst / "model.pt").write_text(tag, encoding="utf-8")
+            return {"tag": tag}
+
+        return _save
+
+    t1 = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    for step, world in [
+        (100, "long_hall"),
+        (200, "long_hall"),
+        (300, "ramp_7cm"),
+        (400, "ramp_7cm"),
+        (500, "pothole_2cm"),
+        (600, "pothole_2cm"),
+    ]:
+        t1.record_episode(step, world, "SUCCEEDED", True, 10.0, 100, 2.0, 4.0, 0.3, 1.0, checkpoint_saver=make_saver(f"s{step}"))
+    assert t1.best_step == 600
+    assert (best_dir / "best_model" / "model.pt").read_text(encoding="utf-8") == "s600"
+
+    t2 = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    worse = t2.record_episode(700, "long_hall", "FAILED", False, 5.0, 100, 5.0, 8.0, 0.8, 2.0, checkpoint_saver=make_saver("s700"))
+    assert worse.window_ready is True
+    assert worse.is_new_best is False
+    assert t2.best_step == 600
+    assert (best_dir / "best_model" / "model.pt").read_text(encoding="utf-8") == "s600"
+
+    (best_dir / "best_state.json").write_text(json.dumps({"best_step": None, "best_score": None, "episode_idx": 7}), encoding="utf-8")
+    t2_reconciled = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    assert t2_reconciled.best_step == 600
+    assert (best_dir / "best_model" / "model.pt").read_text(encoding="utf-8") == "s600"
+    reconciled_state = json.loads((best_dir / "best_state.json").read_text(encoding="utf-8"))
+    assert reconciled_state["best_step"] == 600
+
+    t3 = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    t3.record_episode(800, "long_hall", "SUCCEEDED", True, 20.0, 100, 1.5, 3.0, 0.2, 0.5, checkpoint_saver=make_saver("s800"))
+    better = t3.record_episode(900, "long_hall", "SUCCEEDED", True, 22.0, 100, 1.5, 3.0, 0.2, 0.5, checkpoint_saver=make_saver("s900"))
+    assert better.window_ready is True
+    assert better.is_new_best is True
+    assert t3.best_step == 900
+    assert (best_dir / "best_model" / "model.pt").read_text(encoding="utf-8") == "s900"
+    final_state = json.loads((best_dir / "best_state.json").read_text(encoding="utf-8"))
+    assert final_state["best_step"] == 900
+    assert final_state["best_score"][0] == pytest.approx(1.0)
+    assert final_state["best_score"][1] > 10.0
+
+    (best_dir / "best_state.json").unlink()
+    for p in (best_dir / "best_checkpoints").rglob("best_info.json"):
+        p.unlink()
+    (best_dir / "best_model" / "best_info.json").unlink()
+    t4 = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    assert t4.best_step == 900
+    assert t4.best_score is not None
+    assert (best_dir / "best_model" / "model.pt").read_text(encoding="utf-8") == "s900"
+
+
+def test_best_convergence_tracker_corrupt_trailing_csv_resilience(tmp_path: Path) -> None:
+    best_dir = tmp_path / "corrupt_csv"
+    worlds = ("long_hall", "ramp_7cm", "pothole_2cm")
+
+    def make_saver(tag: str):
+        def _save(dst: Path) -> dict:
+            (dst / "model.pt").write_text(tag, encoding="utf-8")
+            return {"tag": tag}
+
+        return _save
+
+    t1 = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    for step, world in [
+        (100, "long_hall"),
+        (200, "long_hall"),
+        (300, "ramp_7cm"),
+        (400, "ramp_7cm"),
+        (500, "pothole_2cm"),
+    ]:
+        t1.record_episode(step, world, "SUCCEEDED", True, 12.0, 100, 2.0, 4.0, 0.3, 0.9, checkpoint_saver=make_saver(f"s{step}"))
+
+    csv_path = best_dir / "convergence_history.csv"
+    csv_text = csv_path.read_text(encoding="utf-8").replace(",SUCCEEDED,1,", ",SUCCEEDED,True,", 1)
+    csv_path.write_text(csv_text + "600,6,pothole_2cm,SUCC", encoding="utf-8")
+
+    resumed = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    assert resumed.episode_idx == 5
+    assert resumed.best_step is None
+
+    rec = resumed.record_episode(650, "pothole_2cm", "SUCCEEDED", True, 14.0, 100, 2.0, 4.0, 0.3, 0.8, checkpoint_saver=make_saver("s650"))
+    assert rec.window_ready is True
+    assert rec.is_new_best is True
+    assert resumed.best_step == 650
+    assert (best_dir / "best_model" / "model.pt").read_text(encoding="utf-8") == "s650"
+
+    resumed_again = BestConvergenceTracker(best_dir, worlds=worlds, window_per_world=2, min_per_world=2)
+    assert resumed_again.episode_idx == 6
+    assert resumed_again.best_step == 650
+    rec_next = resumed_again.record_episode(
+        750, "pothole_2cm", "SUCCEEDED", True, 16.0, 100, 2.0, 4.0, 0.3, 0.7, checkpoint_saver=make_saver("s750")
+    )
+    assert rec_next.window_ready is True
+    assert rec_next.is_new_best is True
+    assert resumed_again.best_step == 750
+
+
 def test_export_ninoai_actor_npz_pytorch_equivalence_and_tamper_rejection(tmp_path: Path) -> None:
     cfg = load_experiment_config(SHARED_CFG_PATH)
     env = cfg.envelope

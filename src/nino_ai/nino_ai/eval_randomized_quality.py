@@ -28,6 +28,13 @@ from .ood_worlds import ID_WORLD_SPECS, OOD_SCENARIO_SPECS
 from .randomized_worlds import parse_randomized_world_key
 from .runtime import NinoAIRuntime
 
+TUNE_RANDOMIZED_WORLDS: tuple[str, ...] = (
+    "rand_cables_medium_s8001",
+    "rand_ramp_medium_s8002",
+    "rand_pothole_medium_s8003",
+    "rand_mixed_medium_s8004",
+)
+
 HELD_OUT_RANDOMIZED_WORLDS: tuple[str, ...] = (
     "rand_mixed_easy_s9001",
     "rand_mixed_medium_s9002",
@@ -50,9 +57,13 @@ QUALITY_GATE_NAMES: tuple[str, ...] = (
 
 _SPLIT_AGG_SCOPE: dict[str, str] = {
     "id": "ALL_3_MAPS",
+    "tune": "TUNE_RANDOMIZED",
     "randomized": "HELD_OUT_RANDOMIZED",
     "ood": "ALL_OOD_SCENARIOS",
 }
+
+_AGG_SCOPES: frozenset[str] = frozenset(_SPLIT_AGG_SCOPE.values())
+_VALID_EVAL_SPLITS: tuple[str, ...] = ("all", "tune", "heldout")
 
 
 def summarize_quality_rows(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:
@@ -110,9 +121,23 @@ def _build_quality_report_markdown(scorecard: Mapping[str, Any]) -> str:
         "",
         ", ".join(f"`{w}`" for w in scorecard["held_out_randomized_worlds"]),
         "",
-        "## 2. Quality Gates by Arm",
-        "",
     ]
+
+    if "TUNE_RANDOMIZED" in scorecard.get("summary", {}):
+        tune_worlds = scorecard.get("tune_randomized_worlds", TUNE_RANDOMIZED_WORLDS)
+        lines.extend(
+            [
+                "Tune Randomized Suite: " + ", ".join(f"`{w}`" for w in tune_worlds),
+                "",
+            ]
+        )
+
+    lines.extend(
+        [
+            "## 2. Quality Gates by Arm",
+            "",
+        ]
+    )
 
     b0_ref = scorecard.get("b0_reference")
     if isinstance(b0_ref, Mapping) and b0_ref.get("id_az_rms") is not None:
@@ -184,6 +209,14 @@ def _build_quality_report_markdown(scorecard: Mapping[str, Any]) -> str:
         for g_name, obs_str, thr_str in gate_rows:
             status = "PASS" if g[g_name] else "FAIL"
             lines.append(f"| `{g_name}` | {status} | {obs_str} | {thr_str} |")
+        summary_bits: list[str] = []
+        if m.get("tune_pass_pct") is not None:
+            summary_bits.append(f"`tune_pass_pct={m['tune_pass_pct']:.1f}%`")
+        if m.get("worst_group_pass_pct") is not None:
+            summary_bits.append(f"`worst_group_pass_pct={m['worst_group_pass_pct']:.1f}%`")
+        if summary_bits:
+            lines.append("")
+            lines.append("Summary metrics: " + ", ".join(summary_bits) + ".")
         lines.append("")
 
     lines.extend(
@@ -198,6 +231,8 @@ def _build_quality_report_markdown(scorecard: Mapping[str, Any]) -> str:
     ordered_scopes = (
         "ALL_3_MAPS",
         *ID_WORLD_SPECS.keys(),
+        "TUNE_RANDOMIZED",
+        *TUNE_RANDOMIZED_WORLDS,
         "HELD_OUT_RANDOMIZED",
         *HELD_OUT_RANDOMIZED_WORLDS,
         "ALL_OOD_SCENARIOS",
@@ -251,11 +286,26 @@ def evaluate_quality_gates(
         id_pass = _get_mean(nested, "ALL_3_MAPS", group, "mission_pass_pct")
         id_ct = _get_mean(nested, "ALL_3_MAPS", group, "truth_ct_rmse_cm")
         id_az = _get_mean(nested, "ALL_3_MAPS", group, "az_rms")
+        tune_pass = _get_mean(nested, "TUNE_RANDOMIZED", group, "mission_pass_pct")
         rand_pass = _get_mean(nested, "HELD_OUT_RANDOMIZED", group, "mission_pass_pct")
         ood_s1 = _get_mean(nested, "S1_payload_heavy_asym", group, "mission_pass_pct")
         ood_s2 = _get_mean(nested, "S2_slippery_ramp", group, "mission_pass_pct")
         ood_s3 = _get_mean(nested, "S3_unseen_cables_ood", group, "mission_pass_pct")
         ood_s4 = _get_mean(nested, "S4_combined_extreme", group, "mission_pass_pct")
+
+        scope_pass_vals = [
+            val
+            for scope in nested
+            if scope not in _AGG_SCOPES
+            and (val := _get_mean(nested, scope, group, "mission_pass_pct")) is not None
+        ]
+        if not scope_pass_vals:
+            scope_pass_vals = [
+                val
+                for scope in nested
+                if (val := _get_mean(nested, scope, group, "mission_pass_pct")) is not None
+            ]
+        worst_group_pass = min(scope_pass_vals) if scope_pass_vals else None
 
         gates: dict[str, bool] = {
             "id_pass_100": bool(id_pass is not None and id_pass >= 100.0 - 1e-9),
@@ -278,16 +328,19 @@ def evaluate_quality_gates(
                 "id_pass_pct": id_pass,
                 "id_ct_rmse_cm": id_ct,
                 "id_az_rms": id_az,
+                "tune_pass_pct": tune_pass,
                 "rand_pass_pct": rand_pass,
                 "ood_s1_pass_pct": ood_s1,
                 "ood_s2_pass_pct": ood_s2,
                 "ood_s3_pass_pct": ood_s3,
                 "ood_s4_pass_pct": ood_s4,
+                "worst_group_pass_pct": worst_group_pass,
             },
         }
 
     scorecard: dict[str, Any] = {
         "generated_at": datetime.now(timezone.utc).isoformat(),
+        "tune_randomized_worlds": list(TUNE_RANDOMIZED_WORLDS),
         "held_out_randomized_worlds": list(HELD_OUT_RANDOMIZED_WORLDS),
         "b0_reference": {
             "id_pass_pct": b0_id_pass,
@@ -328,6 +381,12 @@ def run_randomized_quality_eval(
     id_seeds: int = 3,
     ood_seeds: int = 3,
     base_seed: int = 100,
+    eval_split: str = "all",
+    include_tune: bool = False,
+    include_id: bool = True,
+    include_heldout: bool = True,
+    include_ood: bool = True,
+    tune_seeds: int = 1,
     wm_bundle_path: Path | None = None,
     rl_ckpt_path: Path | None = None,
     governor_json_path: Path | None = None,
@@ -337,6 +396,16 @@ def run_randomized_quality_eval(
     resume: bool = True,
     max_attempts: int = 3,
 ) -> dict[str, Any]:
+    if eval_split not in _VALID_EVAL_SPLITS:
+        raise ValueError(f"Unknown eval_split {eval_split!r}; expected one of {_VALID_EVAL_SPLITS}")
+
+    if eval_split == "tune":
+        use_id, use_tune, use_heldout, use_ood = False, True, False, False
+    elif eval_split == "heldout":
+        use_id, use_tune, use_heldout, use_ood = include_id, False, include_heldout, include_ood
+    else:
+        use_id, use_tune, use_heldout, use_ood = include_id, include_tune, include_heldout, include_ood
+
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     ckpt_dir = out_path / "checkpoints"
@@ -351,16 +420,25 @@ def run_randomized_quality_eval(
             runtime: NinoAIRuntime | None = None
             group = ARM_DISPLAY_GROUP[arm]
             eval_jobs: list[tuple[str, str, int]] = []
-            for w_key in ID_WORLD_SPECS.keys():
-                for s_idx in range(int(id_seeds)):
-                    eval_jobs.append(("id", w_key, base_seed + s_idx))
-            for w_key in HELD_OUT_RANDOMIZED_WORLDS:
-                parsed = parse_randomized_world_key(w_key)
-                w_seed = parsed[2] if parsed is not None else base_seed
-                eval_jobs.append(("randomized", w_key, w_seed))
-            for w_key in OOD_SCENARIO_SPECS.keys():
-                for s_idx in range(int(ood_seeds)):
-                    eval_jobs.append(("ood", w_key, base_seed + s_idx))
+            if use_id:
+                for w_key in ID_WORLD_SPECS.keys():
+                    for s_idx in range(int(id_seeds)):
+                        eval_jobs.append(("id", w_key, base_seed + s_idx))
+            if use_tune:
+                for w_key in TUNE_RANDOMIZED_WORLDS:
+                    parsed = parse_randomized_world_key(w_key)
+                    w_seed = parsed[2] if parsed is not None else base_seed
+                    for s_idx in range(int(tune_seeds)):
+                        eval_jobs.append(("tune", w_key, w_seed + s_idx))
+            if use_heldout:
+                for w_key in HELD_OUT_RANDOMIZED_WORLDS:
+                    parsed = parse_randomized_world_key(w_key)
+                    w_seed = parsed[2] if parsed is not None else base_seed
+                    eval_jobs.append(("randomized", w_key, w_seed))
+            if use_ood:
+                for w_key in OOD_SCENARIO_SPECS.keys():
+                    for s_idx in range(int(ood_seeds)):
+                        eval_jobs.append(("ood", w_key, base_seed + s_idx))
 
             for split_name, w_key, ep_seed in eval_jobs:
                 ckpt_path = ckpt_dir / f"{arm}__{split_name}__{w_key}__s{ep_seed}.json"
@@ -415,11 +493,11 @@ def run_randomized_quality_eval(
         if owned_env:
             gz_env.close()
 
-    target_arms = tuple(a for a in ("B4", "B8") if a in arms)
+    target_arms = tuple(a for a in ("B1", "B4", "B8") if a in arms)
     return evaluate_quality_gates(
         episode_rows,
         wm_metrics=wm_metrics,
-        target_arms=target_arms or ("B4", "B8"),
+        target_arms=target_arms or tuple(arms) or ("B4", "B8"),
         out_dir=out_path,
     )
 
@@ -438,6 +516,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--arms", nargs="+", default=["B0", "B4", "B8"], choices=("B0", "B1", "B4", "B8"))
     parser.add_argument("--id-seeds", type=int, default=3)
     parser.add_argument("--ood-seeds", type=int, default=3)
+    parser.add_argument("--tune-seeds", type=int, default=1)
+    parser.add_argument("--eval-split", default="all", choices=_VALID_EVAL_SPLITS)
+    parser.add_argument("--include-tune", action="store_true")
     parser.add_argument("--base-seed", type=int, default=100)
     parser.add_argument("--max-attempts", type=int, default=3)
     parser.add_argument("--no-resume", action="store_true")
@@ -483,6 +564,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         id_seeds=args.id_seeds,
         ood_seeds=args.ood_seeds,
         base_seed=args.base_seed,
+        eval_split=args.eval_split,
+        include_tune=args.include_tune,
+        tune_seeds=args.tune_seeds,
         wm_bundle_path=wm_bundle,
         rl_ckpt_path=rl_ckpt,
         governor_json_path=gov_json,
@@ -497,6 +581,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 __all__ = [
     "HELD_OUT_RANDOMIZED_WORLDS",
     "QUALITY_GATE_NAMES",
+    "TUNE_RANDOMIZED_WORLDS",
     "evaluate_quality_gates",
     "main",
     "run_randomized_quality_eval",

@@ -17,6 +17,7 @@ from nino_ai.contracts import (
     FEATURE_DIM,
     FEATURE_NAMES,
     PRED_STATE_DIM,
+    PRIVILEGED_OBS_DIM,
     OperatingEnvelope,
     ReplayTransition,
     SensorSnapshot,
@@ -24,17 +25,21 @@ from nino_ai.contracts import (
 )
 from nino_ai.eval_randomized_quality import (
     HELD_OUT_RANDOMIZED_WORLDS,
+    TUNE_RANDOMIZED_WORLDS,
     evaluate_quality_gates,
     run_randomized_quality_eval,
 )
 from nino_ai.gazebo_env import (
     GRAVITY_M_S2,
     CorridorPoseEstimate,
+    DriveDiagnosticsTracker,
+    ImuParityTracker,
     NinoAIGazeboEnv,
     NominalPathFollower,
     PathFollowerConfig,
 )
 from nino_ai.gazebo_trainer import (
+    AdaptiveCurriculumState,
     DEFAULT_GOVERNOR_PRESETS,
     GovernorPreset,
     TrajectoryArchiveEpisode,
@@ -56,19 +61,29 @@ from nino_ai.randomized_worlds import (
     ACTIVE_X_MIN,
     GOAL_SAFE_X_MIN,
     MAX_POTHOLE_SLOPE_DEG,
+    MAX_RAMP_SLOPE_DEG,
+    MAX_TRAPEZOID_RAMP_SLOPE_DEG,
     RANDOMIZED_FAMILIES,
     RANDOMIZED_TIERS,
     SPAWN_SAFE_X_MAX,
     TIER_FRICTION_RANGES,
+    TIER_POTHOLE_DEPTH_RANGES,
+    TIER_POTHOLE_ENTRY_SLOPE_DEG_RANGES,
+    TIER_POTHOLE_WALL_SLOPE_DEG_RANGES,
+    TIER_RAMP_HEIGHT_RANGES,
+    TIER_RAMP_SLOPE_DEG_RANGES,
+    TIER_TRAPEZOID_RAMP_SLOPE_DEG_RANGES,
     RandomizedCable,
     RandomizedPotholeCavity,
     RandomizedPotholeZone,
+    RandomizedRamp,
     RandomizedWorldLayout,
     parse_randomized_world_key,
     randomized_world_bucket,
     sample_randomized_layout,
     validate_layout,
     write_pothole_zone_obj,
+    write_ramp_obj,
 )
 from nino_ai.runtime import ControllerMode, NinoAIRuntime
 from nino_ai.world_model import (
@@ -309,6 +324,410 @@ def test_write_pothole_zone_obj_watertight_and_bounded_slope(tmp_path: Path) -> 
     assert max_top_slope <= MAX_POTHOLE_SLOPE_DEG
 
 
+def test_randomized_pothole_depth_and_slope_tiers_and_obj_sweep(tmp_path: Path) -> None:
+    assert TIER_POTHOLE_DEPTH_RANGES == {
+        "easy": (0.010, 0.018),
+        "medium": (0.014, 0.025),
+        "hard": (0.018, 0.032),
+    }
+    assert TIER_POTHOLE_WALL_SLOPE_DEG_RANGES == {
+        "easy": (7.0, 13.0),
+        "medium": (9.0, 17.5),
+        "hard": (11.0, 21.0),
+    }
+    assert TIER_POTHOLE_ENTRY_SLOPE_DEG_RANGES == {
+        "easy": (5.5, 8.5),
+        "medium": (6.5, 10.5),
+        "hard": (7.5, 12.5),
+    }
+
+    default_cav = RandomizedPotholeCavity(kind="circle", x_center=2.5, y_center=0.18)
+    assert default_cav.depth_m == pytest.approx(0.020)
+    assert default_cav.bevel_width_m == pytest.approx(0.09)
+    assert default_cav.wall_slope_deg == pytest.approx(round(math.degrees(math.atan2(0.020, 0.09)), 3))
+    assert default_cav.to_dict()["wall_slope_deg"] == default_cav.wall_slope_deg
+
+    default_zone = RandomizedPotholeZone(name="z", x_start=2.0, x_end=4.0, cavities=(default_cav,))
+    assert default_zone.deck_z == pytest.approx(0.024)
+    assert default_zone.bevel_length_m == pytest.approx(0.20)
+    assert default_zone.entry_slope_deg == pytest.approx(round(math.degrees(math.atan2(0.024, 0.20)), 3))
+    assert default_zone.to_dict()["entry_slope_deg"] == default_zone.entry_slope_deg
+
+    seeds = list(range(200, 248))
+    obj_seeds = (200, 217, 239)
+    for family in ("pothole", "mixed"):
+        for tier in RANDOMIZED_TIERS:
+            depth_lo, depth_hi = TIER_POTHOLE_DEPTH_RANGES[tier]
+            wall_lo, wall_hi = TIER_POTHOLE_WALL_SLOPE_DEG_RANGES[tier]
+            entry_lo, entry_hi = TIER_POTHOLE_ENTRY_SLOPE_DEG_RANGES[tier]
+
+            depths: set[float] = set()
+            wall_slopes: set[float] = set()
+            bevel_widths: set[float] = set()
+            deck_zs: set[float] = set()
+            entry_slopes: set[float] = set()
+            bevel_lens: set[float] = set()
+
+            for seed in seeds:
+                layout = sample_randomized_layout(family, tier, seed)
+                assert layout == sample_randomized_layout(family, tier, seed)
+                validate_layout(layout)
+                assert layout.pothole_zones
+
+                layout_dict = layout.to_dict()
+                for z_idx, (zone, zone_dict) in enumerate(zip(layout.pothole_zones, layout_dict["pothole_zones"])):
+                    assert zone.cavities
+                    assert zone.deck_z == pytest.approx(round(max(c.depth_m for c in zone.cavities) + 0.005, 4))
+                    assert 0.14 <= zone.bevel_length_m <= 0.24
+                    assert entry_lo <= zone.entry_slope_deg <= entry_hi
+                    assert zone_dict["entry_slope_deg"] == zone.entry_slope_deg
+                    deck_zs.add(zone.deck_z)
+                    entry_slopes.add(zone.entry_slope_deg)
+                    bevel_lens.add(zone.bevel_length_m)
+
+                    for cav, cav_dict in zip(zone.cavities, zone_dict["cavities"]):
+                        assert depth_lo <= cav.depth_m <= depth_hi
+                        assert 0.0 < cav.depth_m < zone.deck_z
+                        assert cav.bevel_width_m >= max(0.055, cav.depth_m / math.tan(math.radians(21.5))) - 1e-6
+                        assert cav.bevel_width_m <= 0.5 * cav.outer_diameter_m - 0.045 + 1e-6
+                        assert wall_lo <= cav.wall_slope_deg <= wall_hi
+                        assert cav.wall_slope_deg <= MAX_POTHOLE_SLOPE_DEG
+                        assert cav_dict["wall_slope_deg"] == cav.wall_slope_deg
+                        depths.add(cav.depth_m)
+                        wall_slopes.add(cav.wall_slope_deg)
+                        bevel_widths.add(cav.bevel_width_m)
+
+                    if seed in obj_seeds:
+                        obj_path = write_pothole_zone_obj(
+                            zone,
+                            tmp_path / f"{family}_{tier}_s{seed}_z{z_idx}.obj",
+                            seed=seed * 31 + (z_idx + 1) * 101,
+                        )
+                        verts, faces = _parse_obj(obj_path)
+                        assert np.all(np.isfinite(verts))
+                        half_edges: Counter[tuple[int, int]] = Counter()
+                        max_top_slope = 0.0
+                        signed_vol_6 = 0.0
+                        for a, b, c in faces:
+                            half_edges[(a, b)] += 1
+                            half_edges[(b, c)] += 1
+                            half_edges[(c, a)] += 1
+                            p0, p1, p2 = verts[a], verts[b], verts[c]
+                            n = np.cross(p1 - p0, p2 - p0)
+                            signed_vol_6 += float(np.dot(p0, n))
+                            if n[2] > 1e-12:
+                                slope = math.degrees(
+                                    math.acos(max(-1.0, min(1.0, float(n[2]) / float(np.linalg.norm(n)))))
+                                )
+                                max_top_slope = max(max_top_slope, slope)
+                        assert all(cnt == 1 for cnt in half_edges.values())
+                        assert all(half_edges[(v, u)] == 1 for (u, v) in half_edges)
+                        assert signed_vol_6 > 0.0
+                        assert max_top_slope <= MAX_POTHOLE_SLOPE_DEG
+
+            assert len(depths) > 10
+            assert len(wall_slopes) > 10
+            assert len(bevel_widths) > 10
+            assert len(deck_zs) > 5
+            assert len(entry_slopes) > 10
+            assert len(bevel_lens) > 10
+
+    def _pothole_layout(
+        *,
+        tier: str = "easy",
+        depth_m: float = 0.015,
+        bevel_width_m: float = 0.09,
+        deck_z: float = 0.020,
+        bevel_length_m: float = 0.18,
+    ) -> RandomizedWorldLayout:
+        return RandomizedWorldLayout(
+            world_key=f"rand_pothole_{tier}_s1",
+            family="pothole",
+            tier=tier,
+            seed=1,
+            friction_mu=0.95,
+            cables=(),
+            ramps=(),
+            pothole_zones=(
+                RandomizedPotholeZone(
+                    name="pothole_zone_01",
+                    x_start=2.0,
+                    x_end=4.0,
+                    deck_z=deck_z,
+                    bevel_length_m=bevel_length_m,
+                    cavities=(
+                        RandomizedPotholeCavity(
+                            kind="circle",
+                            x_center=3.0,
+                            y_center=0.18,
+                            depth_m=depth_m,
+                            outer_diameter_m=0.40,
+                            bevel_width_m=bevel_width_m,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+    validate_layout(_pothole_layout())
+    with pytest.raises(ValueError, match="depth_m"):
+        validate_layout(_pothole_layout(tier="easy", depth_m=0.025, deck_z=0.030))
+    with pytest.raises(ValueError, match="bevel_width_m"):
+        validate_layout(_pothole_layout(bevel_width_m=0.0))
+    with pytest.raises(ValueError, match="bevel_width_m"):
+        validate_layout(_pothole_layout(bevel_width_m=0.18))
+    with pytest.raises(ValueError, match="wall_slope_deg"):
+        validate_layout(_pothole_layout(tier="hard", depth_m=0.030, deck_z=0.035, bevel_width_m=0.055))
+    with pytest.raises(ValueError, match="Invalid cavity depth"):
+        validate_layout(_pothole_layout(depth_m=0.015, deck_z=0.015))
+    with pytest.raises(ValueError, match="bevel_length_m"):
+        validate_layout(_pothole_layout(bevel_length_m=0.0))
+
+
+def test_randomized_ramp_height_and_slope_tiers_and_obj_sweep(tmp_path: Path) -> None:
+    assert MAX_RAMP_SLOPE_DEG == pytest.approx(28.0)
+    assert MAX_TRAPEZOID_RAMP_SLOPE_DEG == pytest.approx(18.5)
+    assert TIER_RAMP_HEIGHT_RANGES == {
+        "easy": (0.035, 0.055),
+        "medium": (0.050, 0.075),
+        "hard": (0.060, 0.085),
+    }
+    assert TIER_RAMP_SLOPE_DEG_RANGES == {
+        "easy": (8.0, 14.0),
+        "medium": (12.0, 20.0),
+        "hard": (15.0, 26.0),
+    }
+    assert TIER_TRAPEZOID_RAMP_SLOPE_DEG_RANGES == {
+        "easy": (8.0, 13.0),
+        "medium": (11.0, 16.0),
+        "hard": (13.0, 18.5),
+    }
+
+    legacy_flat = RandomizedRamp(kind="ramp_7cm", x_center=3.0, x_span=1.04)
+    assert legacy_flat.height_m == pytest.approx(0.07)
+    assert legacy_flat.mesh_file == "ramp_7cm.obj"
+    assert legacy_flat.slope_deg is None
+    assert legacy_flat.plateau_len_m is None
+    assert legacy_flat.y_half_width == pytest.approx(1.0)
+    expected_flat_slope = round(math.degrees(math.atan2(0.07, 0.5 * (1.04 - 0.45 * 1.04))), 3)
+    assert legacy_flat.max_slope_deg == pytest.approx(expected_flat_slope)
+    legacy_flat_dict = legacy_flat.to_dict()
+    assert legacy_flat_dict["slope_deg"] is None
+    assert legacy_flat_dict["plateau_len_m"] is None
+    assert legacy_flat_dict["y_half_width"] == pytest.approx(1.0)
+    assert legacy_flat_dict["max_slope_deg"] == legacy_flat.max_slope_deg
+
+    legacy_arch = RandomizedRamp(
+        kind="arch_ramp_7cm",
+        x_center=5.0,
+        x_span=0.55,
+        height_m=0.07,
+        mesh_file="arch_ramp_7cm.obj",
+    )
+    expected_arch_slope = round(math.degrees(math.atan(math.pi * 0.07 / 0.55)), 3)
+    assert legacy_arch.max_slope_deg == pytest.approx(expected_arch_slope)
+    assert legacy_arch.to_dict()["max_slope_deg"] == legacy_arch.max_slope_deg
+
+    validate_layout(
+        RandomizedWorldLayout(
+            world_key="rand_ramp_easy_s1",
+            family="ramp",
+            tier="easy",
+            seed=1,
+            friction_mu=0.95,
+            cables=(),
+            ramps=(legacy_flat, legacy_arch),
+            pothole_zones=(),
+        )
+    )
+
+    def _assert_ramp_obj_valid(ramp: RandomizedRamp, obj_path: Path) -> None:
+        text = obj_path.read_text(encoding="utf-8")
+        assert text.splitlines()[0].startswith("# nino_ai randomized ramp max_slope_deg=")
+        verts, faces = _parse_obj(obj_path)
+        assert np.all(np.isfinite(verts))
+        assert verts[:, 0].min() == pytest.approx(-0.5 * ramp.x_span, abs=1e-5)
+        assert verts[:, 0].max() == pytest.approx(0.5 * ramp.x_span, abs=1e-5)
+        assert verts[:, 1].min() == pytest.approx(-ramp.y_half_width, abs=1e-5)
+        assert verts[:, 1].max() == pytest.approx(ramp.y_half_width, abs=1e-5)
+        assert verts[:, 2].min() == pytest.approx(0.0, abs=1e-6)
+        assert verts[:, 2].max() == pytest.approx(ramp.height_m, abs=1e-5)
+
+        half_edges: Counter[tuple[int, int]] = Counter()
+        max_top_slope = 0.0
+        signed_vol_6 = 0.0
+        for a, b, c in faces:
+            half_edges[(a, b)] += 1
+            half_edges[(b, c)] += 1
+            half_edges[(c, a)] += 1
+            p0, p1, p2 = verts[a], verts[b], verts[c]
+            n = np.cross(p1 - p0, p2 - p0)
+            signed_vol_6 += float(np.dot(p0, n))
+            if n[2] > 1e-12:
+                slope = math.degrees(math.acos(max(-1.0, min(1.0, float(n[2]) / float(np.linalg.norm(n))))))
+                max_top_slope = max(max_top_slope, slope)
+        assert all(cnt == 1 for cnt in half_edges.values())
+        assert all(half_edges[(v, u)] == 1 for (u, v) in half_edges)
+        assert signed_vol_6 > 0.0
+        kind_cap = MAX_TRAPEZOID_RAMP_SLOPE_DEG if ramp.kind == "ramp_7cm" else MAX_RAMP_SLOPE_DEG
+        assert max_top_slope <= kind_cap + 1e-3
+        assert max_top_slope <= ramp.max_slope_deg + 0.05
+
+    _assert_ramp_obj_valid(legacy_flat, write_ramp_obj(legacy_flat, tmp_path / "legacy_flat.obj"))
+    _assert_ramp_obj_valid(legacy_arch, write_ramp_obj(legacy_arch, tmp_path / "legacy_arch.obj"))
+
+    seeds = list(range(300, 348))
+    obj_seeds = (300, 319, 341)
+    for family in ("ramp", "mixed"):
+        for tier in RANDOMIZED_TIERS:
+            h_lo, h_hi = TIER_RAMP_HEIGHT_RANGES[tier]
+            arch_s_lo, arch_s_hi = TIER_RAMP_SLOPE_DEG_RANGES[tier]
+            trap_s_lo, trap_s_hi = TIER_TRAPEZOID_RAMP_SLOPE_DEG_RANGES[tier]
+            heights: set[float] = set()
+            slopes: set[float] = set()
+            x_spans: set[float] = set()
+
+            for seed in seeds:
+                layout = sample_randomized_layout(family, tier, seed)
+                assert layout == sample_randomized_layout(family, tier, seed)
+                validate_layout(layout)
+                assert layout.ramps
+
+                layout_dict = layout.to_dict()
+                for r_idx, (ramp, ramp_dict) in enumerate(zip(layout.ramps, layout_dict["ramps"])):
+                    assert ramp.slope_deg is not None
+                    assert h_lo <= ramp.height_m <= h_hi
+                    assert ramp_dict["slope_deg"] == ramp.slope_deg
+                    assert ramp_dict["plateau_len_m"] == ramp.plateau_len_m
+                    assert ramp_dict["y_half_width"] == ramp.y_half_width
+                    assert ramp_dict["max_slope_deg"] == ramp.max_slope_deg
+                    if ramp.kind == "arch_ramp_7cm":
+                        assert arch_s_lo <= ramp.max_slope_deg <= arch_s_hi
+                        assert ramp.max_slope_deg <= 26.0
+                        assert ramp.max_slope_deg <= MAX_RAMP_SLOPE_DEG
+                        assert ramp.plateau_len_m is None
+                        assert 0.40 <= ramp.x_span <= 0.95
+                    else:
+                        assert trap_s_lo <= ramp.max_slope_deg <= trap_s_hi
+                        assert ramp.max_slope_deg <= MAX_TRAPEZOID_RAMP_SLOPE_DEG
+                        assert ramp.plateau_len_m is not None
+                        assert 0.32 <= ramp.plateau_len_m <= 0.46
+                        assert 0.10 <= ramp.plateau_len_m <= ramp.x_span - 0.10
+
+                    heights.add(ramp.height_m)
+                    slopes.add(ramp.max_slope_deg)
+                    x_spans.add(ramp.x_span)
+
+                    if seed in obj_seeds:
+                        obj_path = write_ramp_obj(
+                            ramp,
+                            tmp_path / f"{family}_{tier}_s{seed}_r{r_idx}.obj",
+                        )
+                        _assert_ramp_obj_valid(ramp, obj_path)
+
+            assert len(heights) > 10
+            assert len(slopes) > 10
+            assert len(x_spans) > 10
+
+    def _ramp_layout(
+        *,
+        tier: str = "easy",
+        kind: str = "ramp_7cm",
+        x_span: float = 0.80,
+        height_m: float = 0.045,
+        slope_deg: float | None = 11.0,
+        plateau_len_m: float | None = 0.36,
+    ) -> RandomizedWorldLayout:
+        return RandomizedWorldLayout(
+            world_key=f"rand_ramp_{tier}_s1",
+            family="ramp",
+            tier=tier,
+            seed=1,
+            friction_mu=0.95,
+            cables=(),
+            ramps=(
+                RandomizedRamp(
+                    kind=kind,
+                    x_center=3.0,
+                    x_span=x_span,
+                    height_m=height_m,
+                    slope_deg=slope_deg,
+                    plateau_len_m=plateau_len_m,
+                ),
+            ),
+            pothole_zones=(),
+        )
+
+    validate_layout(_ramp_layout())
+    validate_layout(
+        _ramp_layout(
+            tier="hard",
+            kind="arch_ramp_7cm",
+            x_span=0.55,
+            height_m=0.075,
+            slope_deg=23.2,
+            plateau_len_m=None,
+        )
+    )
+    with pytest.raises(ValueError, match="height_m"):
+        validate_layout(_ramp_layout(tier="easy", height_m=0.075))
+    with pytest.raises(ValueError, match="height_m"):
+        validate_layout(_ramp_layout(height_m=0.0, slope_deg=None))
+    with pytest.raises(ValueError, match="max_slope_deg"):
+        validate_layout(_ramp_layout(tier="hard", height_m=0.075, slope_deg=19.5))
+    with pytest.raises(ValueError, match="max_slope_deg"):
+        validate_layout(
+            _ramp_layout(
+                tier="hard",
+                kind="arch_ramp_7cm",
+                x_span=0.45,
+                height_m=0.075,
+                slope_deg=29.5,
+                plateau_len_m=None,
+            )
+        )
+    with pytest.raises(ValueError, match="max_slope_deg"):
+        validate_layout(_ramp_layout(tier="easy", height_m=0.045, slope_deg=13.8))
+    with pytest.raises(ValueError, match="x_span"):
+        validate_layout(_ramp_layout(x_span=0.0, plateau_len_m=None))
+    with pytest.raises(ValueError, match="plateau_len_m"):
+        validate_layout(_ramp_layout(x_span=0.80, plateau_len_m=0.05))
+    with pytest.raises(ValueError, match="plateau_len_m"):
+        validate_layout(_ramp_layout(x_span=0.80, plateau_len_m=0.75))
+
+    steep_trap_ramp = RandomizedRamp(
+        kind="ramp_7cm",
+        x_center=3.0,
+        x_span=0.70,
+        height_m=0.075,
+        slope_deg=20.556,
+        plateau_len_m=0.30,
+    )
+    with pytest.raises(ValueError, match="top slope"):
+        write_ramp_obj(steep_trap_ramp, tmp_path / "too_steep_trap.obj")
+
+    valid_steep_arch = RandomizedRamp(
+        kind="arch_ramp_7cm",
+        x_center=3.0,
+        x_span=0.55,
+        height_m=0.075,
+        slope_deg=23.192,
+        plateau_len_m=None,
+    )
+    _assert_ramp_obj_valid(valid_steep_arch, write_ramp_obj(valid_steep_arch, tmp_path / "valid_arch.obj"))
+
+    too_steep_arch = RandomizedRamp(
+        kind="arch_ramp_7cm",
+        x_center=3.0,
+        x_span=0.40,
+        height_m=0.085,
+        slope_deg=33.7,
+        plateau_len_m=None,
+    )
+    with pytest.raises(ValueError, match="top slope"):
+        write_ramp_obj(too_steep_arch, tmp_path / "too_steep_arch.obj")
+
+
 def test_prepare_world_assets_randomized_mixed_world(tmp_path: Path) -> None:
     assets = prepare_world_assets("rand_mixed_medium_s1001", tmp_path)
     assert assets.world_key == "rand_mixed_medium_s1001"
@@ -335,7 +754,7 @@ def test_prepare_world_assets_randomized_mixed_world(tmp_path: Path) -> None:
     assert any(name.startswith("pothole_zone_") for name in model_names)
 
     mesh_uris = [(u.text or "").strip() for u in root.iter("uri")]
-    assert any(u.endswith(("ramp_7cm.obj", "arch_ramp_7cm.obj")) for u in mesh_uris)
+    assert any(("ramp_7cm_" in u or "arch_ramp_7cm_" in u) and u.endswith(".obj") for u in mesh_uris)
     assert any("pothole_zone_" in u and u.endswith(".obj") for u in mesh_uris)
     for uri in mesh_uris:
         assert uri.startswith("file://")
@@ -1132,3 +1551,584 @@ def test_dyna_rollouts_use_envelope_alpha_bounds_and_within_episode_variation() 
         elif len(set(round(a, 6) for a in alphas)) > 1:
             varying_odd_found = True
     assert varying_odd_found
+
+
+def test_imu_parity_tracker_window_summary_captures_mid_tick_spike() -> None:
+    tracker = ImuParityTracker(cutoff_hz=0.0, max_gap_s=0.10)
+    empty = tracker.window_summary(1.0, 1.05)
+    assert empty == {
+        "count": 0.0,
+        "az_peak_m_s2": 0.0,
+        "az_abs_peak_m_s2": 0.0,
+        "az_rms_m_s2": 0.0,
+        "gyro_peak_rad_s": 0.0,
+    }
+
+    q_id = (0.0, 0.0, 0.0, 1.0)
+    tracker.append(0.990, (0.0, 0.0, GRAVITY_M_S2 + 50.0), q_id, (5.0, 0.0, 0.0))
+    tracker.append(1.010, (0.0, 0.0, GRAVITY_M_S2 + 0.5), q_id, (0.3, 0.4, 0.0))
+    tracker.append(1.025, (0.0, 0.0, GRAVITY_M_S2 - 6.0), q_id, (0.0, 0.0, 1.2))
+    tracker.append(1.050, (0.0, 0.0, GRAVITY_M_S2 + 0.1), q_id, (0.0, 0.1, 0.0))
+
+    assert tracker.latest is not None
+    assert abs(tracker.latest.filtered_acc[2]) == pytest.approx(0.1, abs=1e-6)
+
+    win = tracker.window_summary(1.000, 1.050)
+    assert win["count"] == pytest.approx(3.0)
+    assert win["az_peak_m_s2"] == pytest.approx(-6.0, abs=1e-6)
+    assert win["az_abs_peak_m_s2"] == pytest.approx(6.0, abs=1e-6)
+    expected_rms = math.sqrt((0.5**2 + (-6.0) ** 2 + 0.1**2) / 3.0)
+    assert win["az_rms_m_s2"] == pytest.approx(expected_rms, abs=1e-6)
+    assert win["gyro_peak_rad_s"] == pytest.approx(1.2, abs=1e-6)
+
+
+def test_drive_diagnostics_tracker_window_summary_exact_metrics() -> None:
+    tracker = DriveDiagnosticsTracker(wheel_radius=0.0625, sat_limit=2.0)
+    empty = tracker.window_summary(1.0, 1.05)
+    assert empty == {
+        "count": 0.0,
+        "sat_frac": 0.0,
+        "slew_frac": 0.0,
+        "torque_asym_nm": 0.0,
+        "peak_torque_nm": 0.0,
+    }
+
+    tracker.append(0.950, 5.0, 5.0, 2.5, 2.5, 2.0, 2.0, True, True)
+    tracker.append(1.010, 5.0, 5.0, 1.0, 1.0, 0.5, 0.5, False, False)
+    tracker.append(1.020, 5.0, 5.0, 2.2, 0.6, 2.0, 0.5, False, False)
+    tracker.append(1.030, 5.0, 5.0, 1.2, -0.8, 1.1, -0.8, True, False)
+    tracker.append(1.050, 5.0, 5.0, 0.4, 0.4, 0.4, 0.4, False, False)
+
+    win = tracker.window_summary(1.000, 1.050)
+    assert win["count"] == pytest.approx(4.0)
+    assert win["sat_frac"] == pytest.approx(2.0 / 4.0)
+    assert win["slew_frac"] == pytest.approx(1.0 / 4.0)
+    assert win["torque_asym_nm"] == pytest.approx(1.9, abs=1e-9)
+    assert win["peak_torque_nm"] == pytest.approx(2.0, abs=1e-9)
+
+
+def test_extract_physics_features_windowed_fields_and_v1_compatibility() -> None:
+    base = SensorSnapshot(
+        stamp_s=2.0,
+        receipt_s=2.002,
+        accel_xyz=(0.0, 0.0, 0.4),
+        gyro_xyz=(0.1, -0.1, 0.05),
+        roll_rad=0.0,
+        pitch_rad=0.0,
+        wheel_l_rad_s=6.0,
+        wheel_r_rad_s=6.0,
+        nominal_v_m_s=0.6,
+        nominal_yaw_rad_s=0.0,
+        prev_requested_alpha=0.9,
+        prev_accepted_v_m_s=0.55,
+        prev_accepted_yaw_rad_s=0.0,
+        imu_age_s=0.005,
+        wheel_age_s=0.005,
+        command_age_s=0.01,
+        motor_load_proxy=0.2,
+        includes_gravity=False,
+    )
+    base_dict = base.to_dict()
+    assert "window_az_peak_m_s2" not in base_dict
+    assert "window_sat_frac" not in base_dict
+    assert "window_torque_asym" not in base_dict
+    rebuilt_base = SensorSnapshot.from_dict(base_dict)
+    assert rebuilt_base == base
+
+    feat_base = extract_physics_features(base)
+    feat_rebuilt = extract_physics_features(rebuilt_base)
+    assert feat_base.raw == feat_rebuilt.raw
+    assert feat_base.normalized == feat_rebuilt.normalized
+    assert len(feat_base.raw) == FEATURE_DIM == 18
+
+    az_idx = FEATURE_NAMES.index("vertical_accel_m_s2")
+    load_idx = FEATURE_NAMES.index("motor_load_proxy")
+    assert feat_base.raw[az_idx] == pytest.approx(0.4)
+    assert feat_base.raw[load_idx] == pytest.approx(0.2)
+
+    windowed = SensorSnapshot(
+        **base_dict,
+        window_az_peak_m_s2=-5.5,
+        window_sat_frac=0.75,
+        window_torque_asym=3.2,
+    )
+    win_dict = windowed.to_dict()
+    assert win_dict["window_az_peak_m_s2"] == pytest.approx(-5.5)
+    assert win_dict["window_sat_frac"] == pytest.approx(0.75)
+    assert win_dict["window_torque_asym"] == pytest.approx(3.2)
+    assert SensorSnapshot.from_dict(win_dict) == windowed
+    assert windowed.is_finite()
+
+    feat_win = extract_physics_features(windowed)
+    assert feat_win.raw[az_idx] == pytest.approx(-5.5)
+    assert feat_win.raw[load_idx] == pytest.approx(1.6)
+
+    sat_dominant = SensorSnapshot(**base_dict, window_az_peak_m_s2=0.1, window_sat_frac=0.85, window_torque_asym=0.4)
+    feat_sat = extract_physics_features(sat_dominant)
+    assert feat_sat.raw[az_idx] == pytest.approx(0.4)
+    assert feat_sat.raw[load_idx] == pytest.approx(0.85)
+
+    clamped_asym = SensorSnapshot(**base_dict, window_torque_asym=20.0)
+    assert extract_physics_features(clamped_asym).raw[load_idx] == pytest.approx(5.0)
+
+    assert not SensorSnapshot(**base_dict, window_az_peak_m_s2=float("nan")).is_finite()
+    assert not SensorSnapshot(**base_dict, window_sat_frac=-0.1).is_finite()
+    assert not SensorSnapshot(**base_dict, window_sat_frac=1.1).is_finite()
+    assert not SensorSnapshot(**base_dict, window_torque_asym=-0.5).is_finite()
+
+
+def test_build_causal_snapshot_windowed_fast_telemetry_toggle(tmp_path: Path) -> None:
+    cfg_20hz = load_experiment_config(NINO_AI_ROOT / "config" / "gazebo_gen2_randomized_20hz.yaml")
+    env_on = NinoAIGazeboEnv.from_experiment_config(cfg_20hz, assets_root=tmp_path / "gz_on")
+    env_off = NinoAIGazeboEnv.from_experiment_config(
+        cfg_20hz,
+        assets_root=tmp_path / "gz_off",
+        windowed_fast_telemetry=False,
+    )
+    assert env_on.windowed_fast_telemetry is True
+    assert env_off.windowed_fast_telemetry is False
+
+    q_id = (0.0, 0.0, 0.0, 1.0)
+    for gz_env in (env_on, env_off):
+        gz_env._episode_start_s = 1.0
+        gz_env._last_cmd_s = 1.0
+        gz_env.imu_tracker = ImuParityTracker(cutoff_hz=0.0, max_gap_s=0.15)
+        gz_env.imu_tracker.append(1.010, (0.0, 0.0, GRAVITY_M_S2 + 0.2), q_id, (0.0, 0.0, 0.0))
+        gz_env.imu_tracker.append(1.025, (0.0, 0.0, GRAVITY_M_S2 + 7.5), q_id, (0.0, 0.0, 0.5))
+        gz_env.imu_tracker.append(1.050, (0.0, 0.0, GRAVITY_M_S2 + 0.1), q_id, (0.0, 0.0, 0.0))
+        gz_env.drive_tracker.append(1.020, 6.0, 6.0, 2.1, 0.5, 2.0, 0.5, False, False)
+        gz_env.drive_tracker.append(1.040, 6.0, 6.0, 0.5, 0.5, 0.5, 0.5, False, False)
+
+    snap_off = env_off._build_causal_snapshot(stamp_s=1.050)
+    assert snap_off.window_az_peak_m_s2 is None
+    assert snap_off.window_sat_frac is None
+    assert snap_off.window_torque_asym is None
+
+    snap_on = env_on._build_causal_snapshot(stamp_s=1.050)
+    assert snap_on.window_az_peak_m_s2 == pytest.approx(7.5, abs=1e-6)
+    assert snap_on.window_sat_frac == pytest.approx(0.5, abs=1e-6)
+    assert snap_on.window_torque_asym == pytest.approx(1.5, abs=1e-6)
+
+    env_on.imu_tracker.append(1.075, (0.0, 0.0, GRAVITY_M_S2 - 2.0), q_id, (0.0, 0.0, 0.0))
+    env_on.drive_tracker.append(1.080, 6.0, 6.0, 0.8, 0.2, 0.8, 0.2, False, False)
+    snap_next = env_on._build_causal_snapshot(stamp_s=1.100)
+    assert snap_next.window_az_peak_m_s2 == pytest.approx(-2.0, abs=1e-6)
+    assert snap_next.window_sat_frac == pytest.approx(0.0, abs=1e-6)
+    assert snap_next.window_torque_asym == pytest.approx(0.6, abs=1e-6)
+
+
+def test_gen2_randomized_20hz_config_loads_and_validates() -> None:
+    cfg = load_experiment_config(NINO_AI_ROOT / "config" / "gazebo_gen2_randomized_20hz.yaml")
+    assert cfg.envelope.control_dt_s == pytest.approx(0.05)
+    assert cfg.envelope.min_alpha == pytest.approx(0.35)
+    assert cfg.envelope.hardware_authorized is False
+    assert cfg.gazebo.windowed_fast_telemetry is True
+    assert cfg.gazebo.startup_timeout_s == pytest.approx(90.0)
+    assert cfg.gazebo.deadline_s == pytest.approx(90.0)
+    assert Path(cfg.gazebo.effort_drive_config).name == "effort_drive_q1_1000hz.yaml"
+    assert cfg.training.history_len == 8
+    assert cfg.training.total_episodes == 48
+    assert cfg.training.updates_per_episode == 24
+    assert cfg.sac.privileged_obs_dim == 8
+    assert cfg.sac.event_sample_prob == pytest.approx(0.5)
+
+
+def test_adaptive_curriculum_state_promote_hold_demote_and_persistence(tmp_path: Path) -> None:
+    assert nino_ai.AdaptiveCurriculumState is AdaptiveCurriculumState
+
+    state = AdaptiveCurriculumState(seed=42)
+    assert state.tier == "easy"
+    assert state.tier_index == 0
+
+    first_8_worlds: list[str] = []
+    for i in range(8):
+        wk = state.next_world_key()
+        first_8_worlds.append(wk)
+        parsed = parse_randomized_world_key(wk)
+        assert parsed is not None
+        assert parsed[1] == "easy"
+        assert parsed[2] == 3042 + i
+        outcome = state.record_outcome(wk, True)
+        if i < 7:
+            assert outcome["action"] == "hold"
+            assert state.tier == "easy"
+        else:
+            assert outcome["action"] == "promote"
+            assert state.tier == "medium"
+
+    first_8_families = [parse_randomized_world_key(w)[0] for w in first_8_worlds]  # type: ignore[index]
+    assert first_8_families[0] == "mixed"
+    assert Counter(first_8_families) == {"mixed": 2, "cables": 2, "ramp": 2, "pothole": 2}
+    assert state.episodes_in_tier == 0
+    assert len(state.tier_history) == 1
+    assert state.tier_history[-1]["from_tier"] == "easy"
+    assert state.tier_history[-1]["to_tier"] == "medium"
+
+    saved_path = state.save(tmp_path / "curriculum_state.json")
+    restored = AdaptiveCurriculumState.load(saved_path)
+    assert restored == state
+    assert restored.next_world_key() == state.next_world_key()
+
+    for i in range(8):
+        wk = restored.next_world_key()
+        passed = not (i == 0)
+        res = restored.record_outcome(wk, passed)
+        assert res["action"] == "hold"
+    assert restored.tier == "medium"
+    assert restored.episodes_in_tier == 8
+
+    for _ in range(4):
+        wk = restored.next_world_key()
+        res = restored.record_outcome(wk, True)
+        assert res["action"] == "hold"
+    assert restored.tier == "medium"
+    assert restored.family_outcomes["mixed"] == [False, True, True]
+
+    wk = restored.next_world_key()
+    res = restored.record_outcome(wk, True)
+    assert res["action"] == "promote"
+    assert restored.tier == "hard"
+    assert restored.episodes_in_tier == 0
+
+    for i in range(8):
+        wk = restored.next_world_key()
+        parsed = parse_randomized_world_key(wk)
+        assert parsed is not None and parsed[1] == "hard"
+        passed = parsed[0] != "cables"
+        res = restored.record_outcome(wk, passed)
+        if i < 7:
+            assert res["action"] == "hold"
+        else:
+            assert res["action"] == "demote"
+    assert restored.tier == "medium"
+    assert restored.tier_history[-1]["action"] == "demote"
+    assert restored.tier_history[-1]["from_tier"] == "hard"
+    assert restored.tier_history[-1]["to_tier"] == "medium"
+
+
+def test_stage_train_rl_adr_with_asymmetric_critic_and_resume(tmp_path: Path) -> None:
+    cfg = load_experiment_config(NINO_AI_ROOT / "config" / "gazebo_gen2_randomized_20hz.yaml")
+    assert cfg.sac.privileged_obs_dim == PRIVILEGED_OBS_DIM
+    assert cfg.sac.event_sample_prob == pytest.approx(0.5)
+
+    enc = GRUTemporalEncoder(
+        feature_dim=FEATURE_DIM,
+        hidden_dim=cfg.training.encoder_hidden_dim,
+        latent_dim=cfg.training.encoder_latent_dim,
+    )
+    dyn = NominalClosedLoopDynamics(dt_s=cfg.envelope.control_dt_s)
+    wm = NinoWorldEnsemble(
+        latent_dim=cfg.training.encoder_latent_dim,
+        ensemble_size=cfg.training.wm_ensemble_size,
+        hidden_dim=cfg.training.wm_hidden_dim,
+        dynamics=dyn,
+    )
+    wm_bundle = tmp_path / "world_model" / "world_model_bundle.pt"
+    save_world_model_bundle(
+        wm_bundle,
+        encoder=enc,
+        world_model=wm,
+        dynamics=dyn,
+        envelope=cfg.envelope,
+        contract_sha256=cfg.contract["sha256"],
+        metrics={"counterfactual_ranking_accuracy": 0.80},
+    )
+
+    class _AdrStubEnv:
+        def __init__(self) -> None:
+            self.seen_worlds: list[str] = []
+
+        def collect_episode(
+            self,
+            runtime: Any,
+            *,
+            world_key: str,
+            episode_id: str,
+            deterministic: bool = False,
+            seed: int = 0,
+            session_dir: Path | None = None,
+        ) -> tuple[list[ReplayTransition], dict[str, Any]]:
+            self.seen_worlds.append(world_key)
+            rng = np.random.default_rng(seed)
+            trs: list[ReplayTransition] = []
+            steps = 10
+            for t in range(steps):
+                pred_s = np.zeros(PRED_STATE_DIM, dtype=np.float32)
+                if t == 5:
+                    pred_s[5] = 2.0
+                priv = np.array([0.9, 0.1, 1.0, 0.0, 0.0, 0.0, 0.05 * t, 0.2], dtype=np.float32)
+                trs.append(
+                    ReplayTransition(
+                        episode_id=episode_id,
+                        step_index=t,
+                        stamp_s=0.05 * t,
+                        features=np.zeros(FEATURE_DIM, dtype=np.float32),
+                        pred_state=pred_s,
+                        accepted_cmd=(0.65, 0.0),
+                        next_pred_state=pred_s,
+                        stalled=False,
+                        reward=1.5,
+                        done=(t == steps - 1),
+                        requested_alpha=0.85,
+                        nominal_cmd=(0.75, 0.0),
+                        obs=rng.normal(0.0, 0.1, size=cfg.sac.obs_dim).astype(np.float32),
+                        next_obs=rng.normal(0.0, 0.1, size=cfg.sac.obs_dim).astype(np.float32),
+                        requested_action=np.array([0.4], dtype=np.float32),
+                        accepted_action=np.array([0.4], dtype=np.float32),
+                        governor_intervened=False,
+                        terminated=(t == steps - 1),
+                        truncated=False,
+                        privileged_obs=priv,
+                        next_privileged_obs=priv,
+                    )
+                )
+            metrics = {
+                "outcome": "SUCCEEDED",
+                "mission_pass": True,
+                "infeasibility_stop": False,
+                "progress_m": 11.0,
+                "duration_s": 16.0,
+                "steps": steps,
+                "avg_speed_m_s": 0.68,
+                "speed_scale_mean": 0.90,
+                "requested_alpha_mean": 0.88,
+                "governor_intervened_pct": 8.0,
+                "safety_hold_pct": 0.0,
+                "truth_ct_rmse_cm": 2.2,
+                "truth_ct_max_cm": 4.8,
+                "est_ct_rmse_cm": 2.0,
+                "heading_rmse_deg": 1.6,
+                "ay_rms": 0.7,
+                "ay_peak": 2.8,
+                "az_rms": 1.8,
+                "az_peak": 6.5,
+                "jerk_rms": 35.0,
+                "roll_rate_rms": 0.12,
+                "pitch_rate_rms": 0.22,
+                "ep_reward": 26.0,
+            }
+            return trs, metrics
+
+        def close(self) -> None:
+            return None
+
+    stub = _AdrStubEnv()
+    rl_dir = stage_train_rl(
+        cfg,
+        tmp_path,
+        wm_bundle_path=wm_bundle,
+        mode=ControllerMode.RMBRL_RG,
+        total_episodes=8,
+        updates_per_episode=1,
+        wm_finetune_every=0,
+        curriculum="adr",
+        device="cpu",
+        seed=13,
+        env=stub,  # type: ignore[arg-type]
+    )
+    assert len(stub.seen_worlds) == 8
+    assert all(parse_randomized_world_key(w)[1] == "easy" for w in stub.seen_worlds)  # type: ignore[index]
+
+    curr_state_path = rl_dir / "curriculum_state.json"
+    assert curr_state_path.is_file()
+    mid_state = AdaptiveCurriculumState.load(curr_state_path)
+    assert mid_state.tier == "medium"
+    assert mid_state.episode_counter == 8
+
+    summary_1 = json.loads((rl_dir / "training_summary.json").read_text(encoding="utf-8"))
+    assert summary_1["curriculum"] == "adr"
+    assert summary_1["adr_tier"] == "medium"
+    assert summary_1["best_step"] is not None
+    assert summary_1["grad_cos_mean"] is not None
+    assert -1.0 <= float(summary_1["grad_cos_mean"]) <= 1.0
+    assert "grad_cos_mean" in summary_1["last_diag"]
+
+    stub.seen_worlds.clear()
+    stage_train_rl(
+        cfg,
+        tmp_path,
+        wm_bundle_path=wm_bundle,
+        mode=ControllerMode.RMBRL_RG,
+        total_episodes=16,
+        updates_per_episode=1,
+        wm_finetune_every=0,
+        curriculum="adr",
+        device="cpu",
+        seed=13,
+        env=stub,  # type: ignore[arg-type]
+    )
+    assert len(stub.seen_worlds) == 8
+    assert all(parse_randomized_world_key(w)[1] == "medium" for w in stub.seen_worlds)  # type: ignore[index]
+
+    final_state = AdaptiveCurriculumState.load(curr_state_path)
+    assert final_state.tier == "hard"
+    assert final_state.episode_counter == 16
+
+    summary_2 = json.loads((rl_dir / "training_summary.json").read_text(encoding="utf-8"))
+    assert summary_2["total_episodes"] == 16
+    assert summary_2["adr_tier"] == "hard"
+    assert summary_2["best_step"] is not None
+    assert summary_2["grad_cos_mean"] is not None
+    assert -1.0 <= float(summary_2["grad_cos_mean"]) <= 1.0
+
+    loaded_sac = RecurrentSAC.load_checkpoint(rl_dir / "latest_checkpoint" / "model.pt", cfg.contract["sha256"])
+    assert loaded_sac.config.privileged_obs_dim == PRIVILEGED_OBS_DIM
+    assert loaded_sac.config.event_sample_prob == pytest.approx(0.5)
+
+
+def test_tune_randomized_worlds_disjoint_and_worst_group_eval_all_arms(tmp_path: Path) -> None:
+    val_worlds = {
+        "rand_mixed_medium_s9101",
+        "rand_mixed_hard_s9102",
+        "rand_cables_hard_s9103",
+    }
+    assert set(TUNE_RANDOMIZED_WORLDS).isdisjoint(set(HELD_OUT_RANDOMIZED_WORLDS))
+    assert set(TUNE_RANDOMIZED_WORLDS).isdisjoint(val_worlds)
+    for w_key in TUNE_RANDOMIZED_WORLDS:
+        parsed = parse_randomized_world_key(w_key)
+        assert parsed is not None
+        family, tier, seed = parsed
+        assert not (3000 <= seed <= 3999)
+        validate_layout(sample_randomized_layout(family, tier, seed))
+
+    cfg = load_experiment_config(RANDOMIZED_CFG_PATH)
+    enc = GRUTemporalEncoder(
+        feature_dim=FEATURE_DIM,
+        hidden_dim=cfg.training.encoder_hidden_dim,
+        latent_dim=cfg.training.encoder_latent_dim,
+    )
+    dyn = NominalClosedLoopDynamics(dt_s=cfg.envelope.control_dt_s)
+    wm = NinoWorldEnsemble(
+        latent_dim=cfg.training.encoder_latent_dim,
+        ensemble_size=cfg.training.wm_ensemble_size,
+        hidden_dim=cfg.training.wm_hidden_dim,
+        dynamics=dyn,
+    )
+    wm_bundle = tmp_path / "wm" / "world_model_bundle.pt"
+    save_world_model_bundle(
+        wm_bundle,
+        encoder=enc,
+        world_model=wm,
+        dynamics=dyn,
+        envelope=cfg.envelope,
+        contract_sha256=cfg.contract["sha256"],
+        metrics={"counterfactual_ranking_accuracy": 0.78},
+    )
+    sac = RecurrentSAC(cfg.sac, contract_sha256=cfg.contract["sha256"], envelope=cfg.envelope, seed=2)
+    rl_ckpt = tmp_path / "rl" / "model.pt"
+    sac.save_checkpoint(rl_ckpt, cfg.contract)
+
+    class _TuneStubEnv:
+        def __init__(self) -> None:
+            self.calls: list[tuple[str, str, int]] = []
+
+        def evaluate_episode(
+            self,
+            runtime: Any,
+            *,
+            world_key: str,
+            seed: int = 0,
+            session_dir: Path | None = None,
+            max_attempts: int = 3,
+        ) -> dict[str, Any]:
+            arm_mode = runtime.mode.value
+            self.calls.append((arm_mode, world_key, seed))
+
+            mission_pass = True
+            if arm_mode == "B1" and world_key == "rand_ramp_medium_s8002":
+                mission_pass = False
+            if arm_mode == "B4" and world_key == "rand_pothole_medium_s8003" and seed == 8003:
+                mission_pass = False
+            if arm_mode == "B8" and world_key == "rand_cables_hard_s9006":
+                mission_pass = False
+
+            return {
+                "outcome": "SUCCEEDED" if mission_pass else "FAILED",
+                "mission_pass": mission_pass,
+                "infeasibility_stop": False,
+                "progress_m": 11.0 if mission_pass else 5.0,
+                "duration_s": 16.0,
+                "steps": 160,
+                "avg_speed_m_s": 0.68,
+                "speed_scale_mean": 0.90,
+                "requested_alpha_mean": 0.90,
+                "governor_intervened_pct": 10.0 if arm_mode in ("B1", "B8") else 0.0,
+                "safety_hold_pct": 0.0,
+                "truth_ct_rmse_cm": 2.8,
+                "truth_ct_max_cm": 5.2,
+                "est_ct_rmse_cm": 2.4,
+                "heading_rmse_deg": 1.8,
+                "ay_rms": 0.8,
+                "ay_peak": 3.2,
+                "az_rms": 4.0 if arm_mode == "B0" else 3.0,
+                "az_peak": 15.0,
+                "jerk_rms": 45.0,
+                "roll_rate_rms": 0.15,
+                "pitch_rate_rms": 0.25,
+                "ep_reward": 25.0 if mission_pass else -12.0,
+            }
+
+        def close(self) -> None:
+            return None
+
+    stub = _TuneStubEnv()
+    eval_out = tmp_path / "tune_eval"
+    scorecard = run_randomized_quality_eval(
+        cfg,
+        eval_out,
+        arms=("B0", "B1", "B4", "B8"),
+        id_seeds=2,
+        tune_seeds=2,
+        include_tune=True,
+        include_ood=False,
+        base_seed=100,
+        wm_bundle_path=wm_bundle,
+        rl_ckpt_path=rl_ckpt,
+        device="cpu",
+        env=stub,  # type: ignore[arg-type]
+    )
+
+    expected_per_arm = len(ID_WORLD_SPECS) * 2 + len(TUNE_RANDOMIZED_WORLDS) * 2 + len(HELD_OUT_RANDOMIZED_WORLDS)
+    assert len(stub.calls) == 4 * expected_per_arm
+    assert "TUNE_RANDOMIZED" in scorecard["summary"]
+    assert "ALL_OOD_SCENARIOS" not in scorecard["summary"]
+    assert set(scorecard["arms"].keys()) == {"B1", "B4", "B8"}
+
+    assert scorecard["arms"]["B1"]["metrics"]["tune_pass_pct"] == pytest.approx(75.0)
+    assert scorecard["arms"]["B1"]["metrics"]["worst_group_pass_pct"] == pytest.approx(0.0)
+
+    assert scorecard["arms"]["B4"]["metrics"]["tune_pass_pct"] == pytest.approx(87.5)
+    assert scorecard["arms"]["B4"]["metrics"]["worst_group_pass_pct"] == pytest.approx(50.0)
+
+    assert scorecard["arms"]["B8"]["metrics"]["tune_pass_pct"] == pytest.approx(100.0)
+    assert scorecard["arms"]["B8"]["metrics"]["rand_pass_pct"] == pytest.approx(500.0 / 6.0)
+    assert scorecard["arms"]["B8"]["metrics"]["worst_group_pass_pct"] == pytest.approx(0.0)
+
+    report_md = (eval_out / "QUALITY_REPORT.md").read_text(encoding="utf-8")
+    assert "TUNE_RANDOMIZED" in report_md
+    assert "worst_group_pass_pct" in report_md
+    assert "tune_pass_pct" in report_md
+
+    stub.calls.clear()
+    tune_only = run_randomized_quality_eval(
+        cfg,
+        tmp_path / "tune_only",
+        arms=("B0", "B1"),
+        eval_split="tune",
+        tune_seeds=1,
+        device="cpu",
+        env=stub,  # type: ignore[arg-type]
+    )
+    assert len(stub.calls) == 2 * len(TUNE_RANDOMIZED_WORLDS)
+    assert set(tune_only["summary"].keys()) == {"TUNE_RANDOMIZED", *TUNE_RANDOMIZED_WORLDS}
+    assert tune_only["arms"]["B1"]["metrics"]["tune_pass_pct"] == pytest.approx(75.0)
+    assert tune_only["arms"]["B1"]["metrics"]["worst_group_pass_pct"] == pytest.approx(0.0)
+
+    with pytest.raises(ValueError, match="eval_split"):
+        run_randomized_quality_eval(
+            cfg,
+            tmp_path / "bad_split",
+            arms=("B0",),
+            eval_split="invalid",
+            env=stub,  # type: ignore[arg-type]
+        )

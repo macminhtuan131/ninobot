@@ -5,7 +5,7 @@ import copy
 from dataclasses import asdict, dataclass
 import math
 from pathlib import Path
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 import numpy as np
 import torch
@@ -75,6 +75,8 @@ class RecurrentSACConfig:
     max_episodes: int = 2000
     grad_clip_norm: float = 10.0
     device: str = "cpu"
+    privileged_obs_dim: int = 0
+    event_sample_prob: float = 0.0
 
     def __post_init__(self) -> None:
         for name in ("obs_dim", "action_dim", "hidden_dim", "mlp_dim", "seq_len", "batch_size", "max_episodes"):
@@ -83,6 +85,11 @@ class RecurrentSACConfig:
                 raise ValueError(f"{name} must be an integer >= 1")
         if type(self.burn_in) is not int or self.burn_in < 0:
             raise ValueError("burn_in must be an integer >= 0")
+        if type(self.privileged_obs_dim) is not int or self.privileged_obs_dim < 0:
+            raise ValueError("privileged_obs_dim must be an integer >= 0")
+        if not (is_finite_number(self.event_sample_prob) and 0.0 <= float(self.event_sample_prob) <= 1.0):
+            raise ValueError("event_sample_prob must be a finite float in [0.0, 1.0]")
+        object.__setattr__(self, "event_sample_prob", float(self.event_sample_prob))
         if not (is_finite_number(self.gamma) and 0.0 < self.gamma <= 1.0):
             raise ValueError("gamma must lie in (0, 1]")
         if not (is_finite_number(self.tau) and 0.0 < self.tau <= 1.0):
@@ -110,6 +117,8 @@ class SequenceBatch:
     burn_in_mask: torch.Tensor
     train_mask: torch.Tensor
     episode_ids: tuple[str, ...]
+    privileged_obs_seq: torch.Tensor | None = None
+    next_privileged_obs_seq: torch.Tensor | None = None
 
 
 class RecurrentActor(nn.Module):
@@ -302,6 +311,8 @@ class SequenceReplayBuffer:
         max_episodes: int = 2000,
         envelope: OperatingEnvelope = OperatingEnvelope(),
         seed: int | None = None,
+        privileged_obs_dim: int = 0,
+        event_sample_prob: float = 0.0,
     ) -> None:
         if type(obs_dim) is not int or obs_dim < 1:
             raise ValueError("obs_dim must be an integer >= 1")
@@ -309,10 +320,16 @@ class SequenceReplayBuffer:
             raise ValueError("action_dim must be an integer >= 1")
         if type(max_episodes) is not int or max_episodes < 1:
             raise ValueError("max_episodes must be an integer >= 1")
+        if type(privileged_obs_dim) is not int or privileged_obs_dim < 0:
+            raise ValueError("privileged_obs_dim must be an integer >= 0")
+        if not (is_finite_number(event_sample_prob) and 0.0 <= float(event_sample_prob) <= 1.0):
+            raise ValueError("event_sample_prob must be a finite float in [0.0, 1.0]")
         self.obs_dim = obs_dim
         self.action_dim = action_dim
         self.max_episodes = max_episodes
         self.envelope = envelope
+        self.privileged_obs_dim = privileged_obs_dim
+        self.event_sample_prob = float(event_sample_prob)
         self._episodes: deque[tuple[ReplayTransition, ...]] = deque(maxlen=max_episodes)
         self._active: list[ReplayTransition] = []
         self._rng = np.random.default_rng(seed)
@@ -373,6 +390,56 @@ class SequenceReplayBuffer:
             raise ValueError(f"Expected finite accepted_action of shape ({self.action_dim},), got {out.shape}")
         return out
 
+    def _extract_privileged_obs(self, tr: ReplayTransition) -> np.ndarray:
+        if self.privileged_obs_dim == 0:
+            return np.zeros((0,), dtype=np.float32)
+        if tr.privileged_obs is None:
+            return np.zeros((self.privileged_obs_dim,), dtype=np.float32)
+        out = np.asarray(tr.privileged_obs, dtype=np.float32).reshape(-1)
+        if out.shape != (self.privileged_obs_dim,) or not np.all(np.isfinite(out)):
+            raise ValueError(
+                f"Expected finite privileged_obs of shape ({self.privileged_obs_dim},), got {out.shape}"
+            )
+        return out
+
+    def _extract_next_privileged_obs(
+        self,
+        tr: ReplayTransition,
+        fallback_next: ReplayTransition | None,
+    ) -> np.ndarray:
+        if self.privileged_obs_dim == 0:
+            return np.zeros((0,), dtype=np.float32)
+        if tr.next_privileged_obs is not None:
+            arr = tr.next_privileged_obs
+        elif fallback_next is not None and fallback_next.privileged_obs is not None:
+            arr = fallback_next.privileged_obs
+        elif tr.privileged_obs is not None:
+            arr = tr.privileged_obs
+        else:
+            return np.zeros((self.privileged_obs_dim,), dtype=np.float32)
+        out = np.asarray(arr, dtype=np.float32).reshape(-1)
+        if out.shape != (self.privileged_obs_dim,) or not np.all(np.isfinite(out)):
+            raise ValueError(
+                f"Expected finite next_privileged_obs of shape ({self.privileged_obs_dim},), got {out.shape}"
+            )
+        return out
+
+    @staticmethod
+    def _episode_event_indices(ep: Sequence[ReplayTransition]) -> list[int]:
+        indices: list[int] = []
+        for idx, tr in enumerate(ep):
+            ps = tr.pred_state
+            is_event = bool(tr.stalled)
+            if not is_event and ps.shape[0] > 5 and abs(float(ps[5])) >= 1.5:
+                is_event = True
+            if not is_event and ps.shape[0] > 3 and abs(float(ps[3])) >= 0.35:
+                is_event = True
+            if not is_event and ps.shape[0] > 6 and float(ps[6]) >= 0.70:
+                is_event = True
+            if is_event:
+                indices.append(idx)
+        return indices
+
     def add_episode(self, transitions: Sequence[ReplayTransition]) -> None:
         if not transitions:
             raise ValueError("Episode transitions must be non-empty")
@@ -389,6 +456,9 @@ class SequenceReplayBuffer:
             self._extract_next_obs(tr, nxt)
             self._extract_requested_action(tr)
             self._extract_accepted_action(tr)
+            if self.privileged_obs_dim > 0:
+                self._extract_privileged_obs(tr)
+                self._extract_next_privileged_obs(tr, nxt)
         self._episodes.append(tuple(transitions))
 
     def add_transition(self, transition: ReplayTransition) -> None:
@@ -413,11 +483,24 @@ class SequenceReplayBuffer:
         seq_len: int = 16,
         burn_in: int = 4,
         device: torch.device | str = "cpu",
+        event_sample_prob: float | None = None,
+        episode_filter: Callable[[tuple[ReplayTransition, ...]], bool] | None = None,
     ) -> SequenceBatch:
         if not self._episodes:
             raise ValueError("Cannot sample from an empty SequenceReplayBuffer")
         if batch_size < 1 or seq_len < 1 or burn_in < 0:
             raise ValueError("batch_size and seq_len must be >= 1 and burn_in >= 0")
+        p_event = self.event_sample_prob if event_sample_prob is None else float(event_sample_prob)
+        if not (is_finite_number(p_event) and 0.0 <= p_event <= 1.0):
+            raise ValueError("event_sample_prob must be a finite float in [0.0, 1.0]")
+
+        episodes_list = (
+            [ep for ep in self._episodes if episode_filter(ep)]
+            if episode_filter is not None
+            else list(self._episodes)
+        )
+        if not episodes_list:
+            raise ValueError("No episodes match episode_filter in SequenceReplayBuffer")
 
         total_len = burn_in + seq_len
         obs_batch = np.zeros((batch_size, total_len, self.obs_dim), dtype=np.float32)
@@ -430,9 +513,18 @@ class SequenceReplayBuffer:
         truncated_batch = np.zeros((batch_size, total_len, 1), dtype=np.float32)
         burn_in_mask = np.zeros((batch_size, total_len, 1), dtype=np.float32)
         train_mask = np.zeros((batch_size, total_len, 1), dtype=np.float32)
+        priv_batch = (
+            np.zeros((batch_size, total_len, self.privileged_obs_dim), dtype=np.float32)
+            if self.privileged_obs_dim > 0
+            else None
+        )
+        next_priv_batch = (
+            np.zeros((batch_size, total_len, self.privileged_obs_dim), dtype=np.float32)
+            if self.privileged_obs_dim > 0
+            else None
+        )
         ep_ids: list[str] = []
 
-        episodes_list = list(self._episodes)
         lengths = np.asarray([len(ep) for ep in episodes_list], dtype=np.float64)
         probs = lengths / lengths.sum()
         chosen_indices = self._rng.choice(len(episodes_list), size=batch_size, replace=True, p=probs)
@@ -443,7 +535,14 @@ class SequenceReplayBuffer:
             ep_ids.append(ep[0].episode_id)
 
             max_start = max(0, ep_len - seq_len)
-            train_start = int(self._rng.integers(0, max_start + 1))
+            event_indices = self._episode_event_indices(ep) if p_event > 0.0 else []
+            if event_indices and float(self._rng.random()) < p_event:
+                evt_t = event_indices[int(self._rng.integers(0, len(event_indices)))]
+                lo = max(0, evt_t - seq_len + 1)
+                hi = min(max_start, evt_t)
+                train_start = lo if lo >= hi else int(self._rng.integers(lo, hi + 1))
+            else:
+                train_start = int(self._rng.integers(0, max_start + 1))
             avail_burn = min(burn_in, train_start)
             valid_train = min(seq_len, ep_len - train_start)
 
@@ -466,6 +565,9 @@ class SequenceReplayBuffer:
                 reward_batch[b, slot, 0] = float(tr.reward)
                 terminated_batch[b, slot, 0] = 1.0 if tr.terminated else 0.0
                 truncated_batch[b, slot, 0] = 1.0 if tr.truncated else 0.0
+                if priv_batch is not None and next_priv_batch is not None:
+                    priv_batch[b, slot] = self._extract_privileged_obs(tr)
+                    next_priv_batch[b, slot] = self._extract_next_privileged_obs(tr, nxt_tr)
 
                 if slot < burn_in:
                     burn_in_mask[b, slot, 0] = 1.0
@@ -485,6 +587,29 @@ class SequenceReplayBuffer:
             burn_in_mask=torch.as_tensor(burn_in_mask, device=dev),
             train_mask=torch.as_tensor(train_mask, device=dev),
             episode_ids=tuple(ep_ids),
+            privileged_obs_seq=torch.as_tensor(priv_batch, device=dev) if priv_batch is not None else None,
+            next_privileged_obs_seq=(
+                torch.as_tensor(next_priv_batch, device=dev) if next_priv_batch is not None else None
+            ),
+        )
+
+    def sample_by_predicate(
+        self,
+        batch_size: int,
+        predicate: Callable[[tuple[ReplayTransition, ...]], bool],
+        *,
+        seq_len: int = 16,
+        burn_in: int = 4,
+        device: torch.device | str = "cpu",
+        event_sample_prob: float | None = None,
+    ) -> SequenceBatch:
+        return self.sample(
+            batch_size,
+            seq_len=seq_len,
+            burn_in=burn_in,
+            device=device,
+            event_sample_prob=event_sample_prob,
+            episode_filter=predicate,
         )
 
 
@@ -516,8 +641,9 @@ class RecurrentSAC:
             hidden_dim=config.hidden_dim,
             mlp_dim=config.mlp_dim,
         ).to(self.device)
+        critic_obs_dim = config.obs_dim + config.privileged_obs_dim
         self.critic = RecurrentTwinCritic(
-            config.obs_dim,
+            critic_obs_dim,
             action_dim=config.action_dim,
             hidden_dim=config.hidden_dim,
             mlp_dim=config.mlp_dim,
@@ -548,6 +674,8 @@ class RecurrentSAC:
             max_episodes=config.max_episodes,
             envelope=envelope,
             seed=seed,
+            privileged_obs_dim=config.privileged_obs_dim,
+            event_sample_prob=config.event_sample_prob,
         )
         self.update_steps: int = 0
 
@@ -596,6 +724,17 @@ class RecurrentSAC:
         log_prob_val = float(log_prob_t.squeeze().detach().cpu().item())
         return action_np, log_prob_val, next_hidden.detach()
 
+    def _critic_obs(self, obs: torch.Tensor, priv: torch.Tensor | None) -> torch.Tensor:
+        priv_dim = self.config.privileged_obs_dim
+        if priv_dim == 0:
+            return obs
+        if priv is None:
+            zeros = torch.zeros((*obs.shape[:-1], priv_dim), device=obs.device, dtype=obs.dtype)
+            return torch.cat((obs, zeros), dim=-1)
+        if priv.shape[-1] != priv_dim:
+            raise ValueError(f"Expected privileged_obs dim {priv_dim}, got {priv.shape[-1]}")
+        return torch.cat((obs, priv.to(device=obs.device, dtype=obs.dtype)), dim=-1)
+
     def _burn_in_hidden(
         self,
         batch: SequenceBatch,
@@ -611,19 +750,82 @@ class RecurrentSAC:
         # Keep hidden states strictly zero across zero-padded burn-in slots so episode step 0 matches online reset.
         with torch.no_grad():
             for t in range(burn_in):
-                obs_t = batch.obs_seq[:, t, :]
-                prev_t = batch.prev_action_seq[:, t, :]
-                mask_t = batch.burn_in_mask[:, t, :].unsqueeze(0) > 0.5
+                obs_t = batch.obs_seq[:, t, :].to(self.device)
+                prev_t = batch.prev_action_seq[:, t, :].to(self.device)
+                mask_t = batch.burn_in_mask[:, t, :].to(self.device).unsqueeze(0) > 0.5
+                priv_t = (
+                    batch.privileged_obs_seq[:, t, :].to(self.device)
+                    if batch.privileged_obs_seq is not None
+                    else None
+                )
+                critic_obs_t = self._critic_obs(obs_t, priv_t)
 
                 _, _, h_a_next = self.actor(obs_t, prev_t, h_actor)
-                _, h_c_next = self.critic.encode(obs_t, prev_t, h_critic)
-                _, h_t_next = self.critic_target.encode(obs_t, prev_t, h_target)
+                _, h_c_next = self.critic.encode(critic_obs_t, prev_t, h_critic)
+                _, h_t_next = self.critic_target.encode(critic_obs_t, prev_t, h_target)
 
                 h_actor = torch.where(mask_t, h_a_next, h_actor)
                 h_critic = torch.where(mask_t, h_c_next, h_critic)
                 h_target = torch.where(mask_t, h_t_next, h_target)
 
         return h_actor.detach(), h_critic.detach(), h_target.detach()
+
+    def _actor_grad_vector(self, batch: SequenceBatch) -> torch.Tensor:
+        burn_in = self.config.burn_in
+        if batch.obs_seq.shape[1] <= burn_in:
+            raise ValueError("SequenceBatch length must exceed burn_in")
+        h_actor, h_critic, _ = self._burn_in_hidden(batch, burn_in)
+        obs_tr = batch.obs_seq[:, burn_in:, :].to(self.device)
+        prev_act_tr = batch.prev_action_seq[:, burn_in:, :].to(self.device)
+        train_mask = batch.train_mask[:, burn_in:, :].to(self.device)
+        priv_tr = (
+            batch.privileged_obs_seq[:, burn_in:, :].to(self.device)
+            if batch.privileged_obs_seq is not None
+            else None
+        )
+        critic_obs_tr = self._critic_obs(obs_tr, priv_tr)
+        denom = train_mask.sum().clamp(min=1.0)
+        alpha = torch.exp(self.log_alpha.detach())
+
+        pi_act, pi_logp, _ = self.actor.act(obs_tr, prev_act_tr, h_actor, deterministic=False)
+        q1_pi, q2_pi, _ = self.critic(critic_obs_tr, prev_act_tr, pi_act, h_critic)
+        q_pi = torch.min(q1_pi, q2_pi)
+        actor_loss = ((alpha * pi_logp - q_pi) * train_mask).sum() / denom
+
+        actor_params = tuple(p for p in self.actor.parameters() if p.requires_grad)
+        grads = torch.autograd.grad(
+            actor_loss,
+            actor_params,
+            retain_graph=False,
+            create_graph=False,
+            allow_unused=True,
+        )
+        flat = [
+            (g.detach().reshape(-1) if g is not None else torch.zeros_like(p).reshape(-1))
+            for g, p in zip(grads, actor_params)
+        ]
+        return torch.cat(flat, dim=0)
+
+    def compute_group_grad_cosine(self, batch_a: SequenceBatch, batch_b: SequenceBatch) -> float:
+        actor_was_training = self.actor.training
+        critic_was_training = self.critic.training
+        self.actor.train()
+        self.critic.train()
+        try:
+            grad_a = self._actor_grad_vector(batch_a)
+            grad_b = self._actor_grad_vector(batch_b)
+        finally:
+            self.actor.train(actor_was_training)
+            self.critic.train(critic_was_training)
+
+        norm_a = float(torch.linalg.vector_norm(grad_a).item())
+        norm_b = float(torch.linalg.vector_norm(grad_b).item())
+        if not (math.isfinite(norm_a) and math.isfinite(norm_b)) or norm_a < 1e-12 or norm_b < 1e-12:
+            return 0.0
+        cos = float((torch.dot(grad_a, grad_b) / (norm_a * norm_b)).item())
+        if not math.isfinite(cos):
+            return 0.0
+        return max(-1.0, min(1.0, cos))
 
     def update(self, batch: SequenceBatch | None = None) -> dict[str, float]:
         cfg = self.config
@@ -645,31 +847,44 @@ class RecurrentSAC:
 
         h_actor, h_critic, h_target = self._burn_in_hidden(batch, burn_in)
 
-        obs_tr = batch.obs_seq[:, burn_in:, :]
-        next_obs_tr = batch.next_obs_seq[:, burn_in:, :]
-        prev_act_tr = batch.prev_action_seq[:, burn_in:, :]
-        replay_act_tr = batch.replay_action_seq[:, burn_in:, :]
-        acc_act_tr = batch.accepted_action_seq[:, burn_in:, :]
-        reward_tr = batch.reward_seq[:, burn_in:, :]
-        terminated_tr = batch.terminated_mask[:, burn_in:, :]
-        train_mask = batch.train_mask[:, burn_in:, :]
+        obs_tr = batch.obs_seq[:, burn_in:, :].to(self.device)
+        next_obs_tr = batch.next_obs_seq[:, burn_in:, :].to(self.device)
+        prev_act_tr = batch.prev_action_seq[:, burn_in:, :].to(self.device)
+        replay_act_tr = batch.replay_action_seq[:, burn_in:, :].to(self.device)
+        acc_act_tr = batch.accepted_action_seq[:, burn_in:, :].to(self.device)
+        reward_tr = batch.reward_seq[:, burn_in:, :].to(self.device)
+        terminated_tr = batch.terminated_mask[:, burn_in:, :].to(self.device)
+        train_mask = batch.train_mask[:, burn_in:, :].to(self.device)
+        priv_tr = (
+            batch.privileged_obs_seq[:, burn_in:, :].to(self.device)
+            if batch.privileged_obs_seq is not None
+            else None
+        )
+        next_priv_tr = (
+            batch.next_privileged_obs_seq[:, burn_in:, :].to(self.device)
+            if batch.next_privileged_obs_seq is not None
+            else None
+        )
+        critic_obs_tr = self._critic_obs(obs_tr, priv_tr)
+        critic_next_obs_tr = self._critic_obs(next_obs_tr, next_priv_tr)
 
         denom = train_mask.sum().clamp(min=1.0)
         alpha = torch.exp(self.log_alpha.detach())
 
         # Construct T+1 next-step streams so short truncated episodes bootstrap on exact next_obs_tr rather than padding.
         obs_ext = torch.cat((obs_tr[:, :1, :], next_obs_tr), dim=1)
+        critic_obs_ext = torch.cat((critic_obs_tr[:, :1, :], critic_next_obs_tr), dim=1)
         prev_act_ext = torch.cat((prev_act_tr[:, :1, :], acc_act_tr), dim=1)
 
         with torch.no_grad():
             next_act_all, next_logp_all, _ = self.actor.act(obs_ext, prev_act_ext, h_actor, deterministic=False)
-            q1_t_all, q2_t_all, _ = self.critic_target(obs_ext, prev_act_ext, next_act_all, h_target)
+            q1_t_all, q2_t_all, _ = self.critic_target(critic_obs_ext, prev_act_ext, next_act_all, h_target)
             next_logp = next_logp_all[:, 1:, :]
             min_q_target = torch.min(q1_t_all[:, 1:, :], q2_t_all[:, 1:, :]) - alpha * next_logp
             bootstrap = 1.0 - terminated_tr
             target_q = reward_tr + cfg.gamma * bootstrap * min_q_target
 
-        q1, q2, _ = self.critic(obs_tr, prev_act_tr, replay_act_tr, h_critic)
+        q1, q2, _ = self.critic(critic_obs_tr, prev_act_tr, replay_act_tr, h_critic)
         critic_loss = (((q1 - target_q).pow(2) + (q2 - target_q).pow(2)) * train_mask).sum() / denom
 
         self.critic_optimizer.zero_grad()
@@ -681,7 +896,7 @@ class RecurrentSAC:
             p.requires_grad_(False)
         try:
             pi_act, pi_logp, _ = self.actor.act(obs_tr, prev_act_tr, h_actor, deterministic=False)
-            q1_pi, q2_pi, _ = self.critic(obs_tr, prev_act_tr, pi_act, h_critic)
+            q1_pi, q2_pi, _ = self.critic(critic_obs_tr, prev_act_tr, pi_act, h_critic)
             q_pi = torch.min(q1_pi, q2_pi)
             actor_loss = ((alpha * pi_logp - q_pi) * train_mask).sum() / denom
 
@@ -771,6 +986,8 @@ class RecurrentSAC:
             )
 
         cfg_data = dict(payload["config"])
+        cfg_data.setdefault("privileged_obs_dim", 0)
+        cfg_data.setdefault("event_sample_prob", 0.0)
         if device is not None:
             cfg_data["device"] = device
         config = RecurrentSACConfig(**cfg_data)

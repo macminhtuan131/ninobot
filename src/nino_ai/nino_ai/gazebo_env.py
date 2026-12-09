@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 import os
 from pathlib import Path
@@ -18,11 +18,66 @@ import yaml
 from .contracts import OperatingEnvelope, ReplayTransition, SensorSnapshot, is_finite_number
 from .config_loader import NinoAIExperimentConfig
 from .history import extract_physics_features
-from .ood_worlds import GeneratedWorldAssets, prepare_world_assets
+from .ood_worlds import ALL_WORLD_SPECS, GeneratedWorldAssets, prepare_world_assets
+from .randomized_worlds import parse_randomized_world_key, sample_randomized_layout
 from .reward import NinoAIReward, NinoRewardState, RewardConfig, RewardStepInput
 from .runtime import NinoAIRuntime
 
 GRAVITY_M_S2 = 9.80665
+
+
+def _world_privileged_static(world_key: str) -> tuple[float, float, float, float, float, float]:
+    parsed = parse_randomized_world_key(world_key)
+    if parsed is not None:
+        layout = sample_randomized_layout(*parsed)
+        payload_kg = float(layout.payload.mass_kg) if layout.payload is not None else 0.0
+        return (
+            float(layout.friction_mu),
+            payload_kg / 6.0,
+            1.0 if layout.cables else 0.0,
+            1.0 if layout.ramps else 0.0,
+            1.0 if layout.pothole_zones else 0.0,
+            1.0 if layout.family == "mixed" else 0.0,
+        )
+
+    spec = ALL_WORLD_SPECS.get(world_key)
+    key_l = world_key.lower()
+    if spec is not None:
+        friction_mu = float(spec.friction_override) if spec.friction_override is not None else 1.0
+        payload_kg = float(spec.payload.mass_kg) if spec.payload is not None else 0.0
+        base_l = spec.base_world.lower()
+        has_ramps = 1.0 if ("ramp" in key_l or "ramp" in base_l) else 0.0
+        has_potholes = 1.0 if ("pothole" in key_l or "pothole" in base_l) else 0.0
+        has_cables = (
+            1.0
+            if (
+                spec.ood_cables
+                or "cable" in key_l
+                or (has_ramps == 0.0 and has_potholes == 0.0 and "long_hall" in base_l)
+            )
+            else 0.0
+        )
+        is_mixed = 1.0 if "mixed" in key_l else 0.0
+        return (friction_mu, payload_kg / 6.0, has_cables, has_ramps, has_potholes, is_mixed)
+
+    has_ramps = 1.0 if "ramp" in key_l else 0.0
+    has_potholes = 1.0 if "pothole" in key_l else 0.0
+    has_cables = 1.0 if ("cable" in key_l or "long_hall" in key_l) else 0.0
+    is_mixed = 1.0 if "mixed" in key_l else 0.0
+    return (1.0, 0.0, has_cables, has_ramps, has_potholes, is_mixed)
+
+
+def _build_privileged_obs(
+    static_priv: tuple[float, float, float, float, float, float],
+    truth_ct_m: float,
+    snap: SensorSnapshot,
+) -> np.ndarray:
+    ct_norm = float(np.clip(float(truth_ct_m) / 0.20, -2.0, 2.0))
+    sat_frac = float(snap.window_sat_frac) if snap.window_sat_frac is not None else 0.0
+    return np.array(
+        [*static_priv, ct_norm, float(np.clip(sat_frac, 0.0, 1.0))],
+        dtype=np.float32,
+    )
 
 
 def _wrap_angle(angle_rad: float) -> float:
@@ -367,6 +422,37 @@ class ImuParityTracker:
             return float(max(vals))
         return abs(self._samples[-1].filtered_acc[2]) if self._samples else 0.0
 
+    def window_summary(self, since_s: float, until_s: float) -> dict[str, float]:
+        lo = float(since_s) - 1e-9
+        hi = float(until_s) + 1e-9
+        recs = [rec for rec in self._samples if lo < rec.stamp_s <= hi]
+        if not recs:
+            return {
+                "count": 0.0,
+                "az_peak_m_s2": 0.0,
+                "az_abs_peak_m_s2": 0.0,
+                "az_rms_m_s2": 0.0,
+                "gyro_peak_rad_s": 0.0,
+            }
+        az_vals = [rec.filtered_acc[2] for rec in recs]
+        az_peak = max(az_vals, key=abs)
+        az_rms = math.sqrt(sum(v * v for v in az_vals) / len(az_vals))
+        gyro_peak = max(
+            math.sqrt(
+                rec.gyro_xyz[0] * rec.gyro_xyz[0]
+                + rec.gyro_xyz[1] * rec.gyro_xyz[1]
+                + rec.gyro_xyz[2] * rec.gyro_xyz[2]
+            )
+            for rec in recs
+        )
+        return {
+            "count": float(len(recs)),
+            "az_peak_m_s2": float(az_peak),
+            "az_abs_peak_m_s2": float(abs(az_peak)),
+            "az_rms_m_s2": float(az_rms),
+            "gyro_peak_rad_s": float(gyro_peak),
+        }
+
     def metrics(
         self,
         *,
@@ -659,6 +745,39 @@ class DriveDiagnosticsTracker:
             "sample_count": float(len(ct)),
         }
 
+    def window_summary(self, since_s: float, until_s: float) -> dict[str, float]:
+        lo = float(since_s) - 1e-9
+        hi = float(until_s) + 1e-9
+        samples = [s for s in self._samples if lo < s.sim_time_s <= hi]
+        if not samples:
+            return {
+                "count": 0.0,
+                "sat_frac": 0.0,
+                "slew_frac": 0.0,
+                "torque_asym_nm": 0.0,
+                "peak_torque_nm": 0.0,
+            }
+        n = len(samples)
+        sat_thresh = self.sat_limit - 1e-6
+        sat_count = sum(
+            1
+            for s in samples
+            if abs(s.left_applied_nm) >= sat_thresh
+            or abs(s.right_applied_nm) >= sat_thresh
+            or s.left_limited
+            or s.right_limited
+        )
+        slew_count = sum(1 for s in samples if s.left_limited or s.right_limited)
+        torque_asym = max(abs(s.left_applied_nm - s.right_applied_nm) for s in samples)
+        peak_torque = max(max(abs(s.left_applied_nm), abs(s.right_applied_nm)) for s in samples)
+        return {
+            "count": float(n),
+            "sat_frac": float(sat_count) / float(n),
+            "slew_frac": float(slew_count) / float(n),
+            "torque_asym_nm": float(torque_asym),
+            "peak_torque_nm": float(peak_torque),
+        }
+
 
 def _read_effort_drive_sat_limit(effort_drive_config: Path, default: float = 2.0) -> float:
     try:
@@ -836,6 +955,7 @@ class NinoAIGazeboEnv:
         startup_timeout_s: float = 45.0,
         step_timeout_s: float = 5.0,
         assets_root: str | Path = "/tmp/nino_ai_gazebo_assets",
+        windowed_fast_telemetry: bool = False,
     ) -> None:
         self.envelope = envelope
         self.cruise_m_s = float(cruise_m_s)
@@ -856,6 +976,7 @@ class NinoAIGazeboEnv:
         self.startup_timeout_s = float(startup_timeout_s)
         self.step_timeout_s = float(step_timeout_s)
         self.assets_root = Path(assets_root)
+        self.windowed_fast_telemetry = bool(windowed_fast_telemetry)
 
         pkg_root = Path(__file__).resolve().parents[1]
         self.effort_drive_config = (
@@ -933,6 +1054,11 @@ class NinoAIGazeboEnv:
         self._prev_accepted_yaw: float = 0.0
         self._stall_elapsed_s: float = 0.0
         self._last_cmd_s: float = 0.0
+        self._last_snapshot_stamp_s: float | None = None
+
+    @property
+    def drive_tracker(self) -> DriveDiagnosticsTracker:
+        return self._drive_diag_tracker
 
     def __enter__(self) -> NinoAIGazeboEnv:
         return self
@@ -962,6 +1088,7 @@ class NinoAIGazeboEnv:
             "headless": cfg.gazebo.headless,
             "startup_timeout_s": cfg.gazebo.startup_timeout_s,
             "step_timeout_s": cfg.gazebo.step_timeout_s,
+            "windowed_fast_telemetry": cfg.gazebo.windowed_fast_telemetry,
         }
         kwargs.update(overrides)
         return cls(**kwargs)
@@ -1279,12 +1406,29 @@ class NinoAIGazeboEnv:
         return float(p.x), float(p.y), yaw, float(tw.linear.x), float(tw.angular.z)
 
     def _build_causal_snapshot(self, *, stamp_s: float) -> SensorSnapshot:
+        window_az_peak: float | None = None
+        window_sat_frac: float | None = None
+        window_torque_asym: float | None = None
         with self._data_lock:
             imu = self._latest_imu
             js = self._latest_joints
             scan = self._latest_scan
             scan_seq = self._scan_seq
             imu_rec = self.imu_tracker.latest
+            if self.windowed_fast_telemetry:
+                since_s = (
+                    self._last_snapshot_stamp_s
+                    if self._last_snapshot_stamp_s is not None
+                    else float(stamp_s) - self.envelope.control_dt_s
+                )
+                imu_win = self.imu_tracker.window_summary(since_s, stamp_s)
+                drv_win = self.drive_tracker.window_summary(since_s, stamp_s)
+                if imu_win["count"] > 0.0:
+                    window_az_peak = imu_win["az_peak_m_s2"]
+                if drv_win["count"] > 0.0:
+                    window_sat_frac = drv_win["sat_frac"]
+                    window_torque_asym = drv_win["torque_asym_nm"]
+                self._last_snapshot_stamp_s = float(stamp_s)
 
         wl, wr, el, er = self._read_wheel_state()
         if scan is not None and scan_seq != self._last_consumed_scan_seq:
@@ -1366,6 +1510,9 @@ class NinoAIGazeboEnv:
             fault=False,
             sensors_fresh=True,
             includes_gravity=includes_gravity,
+            window_az_peak_m_s2=window_az_peak,
+            window_sat_frac=window_sat_frac,
+            window_torque_asym=window_torque_asym,
         )
 
     def _reset_once(
@@ -1386,6 +1533,7 @@ class NinoAIGazeboEnv:
 
         self.imu_tracker.reset()
         self._drive_diag_tracker.reset()
+        self._last_snapshot_stamp_s = None
         self.estimator.reset()
         self._rew_state = self.reward_fn.reset()
         self._prev_requested_alpha = 1.0
@@ -1635,6 +1783,7 @@ class NinoAIGazeboEnv:
         ep_id = episode_id or f"{runtime.mode.value}_{world_key}_{uuid.uuid4().hex[:6]}"
         attempts = max(1, int(max_attempts))
         max_steps = int(round(self.deadline_s / self.envelope.control_dt_s)) + 5
+        static_priv = _world_privileged_static(world_key)
         last_exc: Exception | None = None
 
         for attempt in range(1, attempts + 1):
@@ -1673,9 +1822,11 @@ class NinoAIGazeboEnv:
             try:
                 snap = self.reset(world_key=world_key, session_dir=attempt_session_dir)
                 last_stamp_s = self._episode_start_s
+                cur_truth_ct_m = float(self._read_truth_pose()[1])
                 snap = self._warmup_runtime(runtime, snap)
 
                 for step_idx in range(max_steps):
+                    priv_obs = _build_privileged_obs(static_priv, cur_truth_ct_m, snap)
                     trace = runtime.step(snap, deterministic=deterministic, seed=seed + step_idx)
                     next_snap, info = self.step_world(
                         trace.final_cmd,
@@ -1712,17 +1863,22 @@ class NinoAIGazeboEnv:
                     if trace.policy_obs is not None:
                         if pending:
                             prev = pending[-1]
+                            tr_built = runtime.build_replay_transition(
+                                episode_id=ep_id,
+                                step_index=prev["step_index"],
+                                trace=prev["trace"],
+                                next_obs=trace.policy_obs,
+                                next_pred_state=prev["next_pred_state"],
+                                reward=prev["reward"],
+                                terminated=prev["terminated"],
+                                truncated=prev["truncated"],
+                                stalled=prev["stalled"],
+                            )
                             transitions.append(
-                                runtime.build_replay_transition(
-                                    episode_id=ep_id,
-                                    step_index=prev["step_index"],
-                                    trace=prev["trace"],
-                                    next_obs=trace.policy_obs,
-                                    next_pred_state=prev["next_pred_state"],
-                                    reward=prev["reward"],
-                                    terminated=prev["terminated"],
-                                    truncated=prev["truncated"],
-                                    stalled=prev["stalled"],
+                                replace(
+                                    tr_built,
+                                    privileged_obs=prev["privileged_obs"],
+                                    next_privileged_obs=priv_obs,
                                 )
                             )
                         pending.append(
@@ -1734,10 +1890,12 @@ class NinoAIGazeboEnv:
                                 "terminated": info.terminated or safety_hold_abort,
                                 "truncated": False if safety_hold_abort else info.truncated,
                                 "stalled": info.stalled,
+                                "privileged_obs": priv_obs,
                             }
                         )
 
                     snap = next_snap
+                    cur_truth_ct_m = float(info.truth_ct_m)
                     if safety_hold_abort:
                         outcome = "FAILED"
                         break
@@ -1757,17 +1915,22 @@ class NinoAIGazeboEnv:
                         final_obs = runtime.encode_post_step_obs(last_next_snap)
                     else:
                         final_obs = last_item["trace"].policy_obs
+                    tr_built = runtime.build_replay_transition(
+                        episode_id=ep_id,
+                        step_index=last_item["step_index"],
+                        trace=last_item["trace"],
+                        next_obs=final_obs,
+                        next_pred_state=last_item["next_pred_state"],
+                        reward=last_item["reward"],
+                        terminated=last_item["terminated"],
+                        truncated=last_item["truncated"],
+                        stalled=last_item["stalled"],
+                    )
                     transitions.append(
-                        runtime.build_replay_transition(
-                            episode_id=ep_id,
-                            step_index=last_item["step_index"],
-                            trace=last_item["trace"],
-                            next_obs=final_obs,
-                            next_pred_state=last_item["next_pred_state"],
-                            reward=last_item["reward"],
-                            terminated=last_item["terminated"],
-                            truncated=last_item["truncated"],
-                            stalled=last_item["stalled"],
+                        replace(
+                            tr_built,
+                            privileged_obs=last_item["privileged_obs"],
+                            next_privileged_obs=last_item["privileged_obs"],
                         )
                     )
 

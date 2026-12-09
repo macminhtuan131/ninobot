@@ -1,0 +1,679 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"/>
+<title>Báo cáo Đánh giá NinoAI Gen 1 Recurrent SAC</title>
+<style>
+@page {
+  size: A4 portrait;
+  margin: 14mm 12mm 15mm 12mm;
+}
+body {
+  font-family: "DejaVu Sans", "Noto Sans", Arial, sans-serif;
+  font-size: 8.6pt;
+  line-height: 1.42;
+  color: #111827;
+  margin: 0;
+}
+h1 {
+  font-size: 14.5pt;
+  color: #0F172A;
+  border-bottom: 2.2px solid #2563EB;
+  padding-bottom: 5px;
+  margin: 0 0 8px 0;
+}
+h2 {
+  font-size: 11.5pt;
+  color: #1E3A8A;
+  border-bottom: 1px solid #CBD5E1;
+  padding-bottom: 3px;
+  margin: 14px 0 6px 0;
+  page-break-after: avoid;
+}
+h2.section-break {
+  page-break-before: auto;
+}
+h3 {
+  font-size: 9.8pt;
+  color: #1F2937;
+  margin: 10px 0 4px 0;
+  page-break-after: avoid;
+}
+p {
+  margin: 4px 0;
+  text-align: left;
+}
+ul, ol {
+  margin: 4px 0 6px 18px;
+  padding: 0;
+}
+li {
+  margin: 2.5px 0;
+}
+code {
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: 7.7pt;
+  background: #F1F5F9;
+  padding: 0.5px 3px;
+  border-radius: 3px;
+  color: #0F172A;
+}
+pre {
+  background: #F8FAFC;
+  border: 1px solid #CBD5E1;
+  border-left: 3px solid #2563EB;
+  border-radius: 4px;
+  padding: 7px 8px;
+  font-size: 6.7pt;
+  line-height: 1.32;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  page-break-inside: avoid;
+}
+pre code {
+  background: transparent;
+  padding: 0;
+  font-size: 6.7pt;
+}
+.verdict-box {
+  background: #FEF2F2;
+  border: 1px solid #FCA5A5;
+  border-left: 4px solid #DC2626;
+  border-radius: 4px;
+  padding: 7px 10px;
+  margin: 6px 0 8px 0;
+  font-size: 8.8pt;
+  page-break-inside: avoid;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 6px 0 10px 0;
+  font-size: 6.8pt;
+  line-height: 1.28;
+  table-layout: auto;
+}
+table.wide {
+  table-layout: auto;
+  font-size: 5.8pt;
+  line-height: 1.24;
+}
+table.wide th, table.wide td {
+  padding: 2.2px 2.5px;
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+td code, th code {
+  font-size: 5.8pt;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+thead {
+  display: table-header-group;
+}
+tr {
+  page-break-inside: avoid;
+}
+th {
+  background: #1E3A8A;
+  color: #FFFFFF;
+  font-weight: 700;
+  padding: 4px 4px;
+  border: 1px solid #CBD5E1;
+  text-align: left;
+}
+td {
+  padding: 3px 4px;
+  border: 1px solid #CBD5E1;
+  vertical-align: top;
+  word-wrap: break-word;
+}
+tbody tr:nth-child(even) {
+  background: #F8FAFC;
+}
+figure {
+  margin: 8px 0 10px 0;
+  text-align: center;
+  page-break-inside: avoid;
+}
+figure img {
+  max-width: 100%;
+  max-height: 185mm;
+  height: auto;
+  border: 1px solid #E2E8F0;
+  border-radius: 4px;
+}
+figcaption {
+  font-size: 7.5pt;
+  color: #475569;
+  font-style: italic;
+  margin-top: 3px;
+}
+hr {
+  border: 0;
+  border-top: 1px solid #E2E8F0;
+  margin: 10px 0;
+}
+</style>
+</head>
+<body>
+<h1>Báo cáo Đánh giá Huấn luyện Recurrent SAC và Policy Đóng băng của NinoAI Gen 1 (<code>src/nino_ai</code>)</h1>
+<p><strong>Ngày lập báo cáo:</strong> 2026-12-08</p>
+<p><strong>Repo và commit kiểm toán:</strong> <code>https://github.com/macminhtuan131/ninobot/tree/Collecting-datas</code> (<code>HEAD = 51ba56471049e2323015813427021bd3945da66a</code>)</p>
+<p><strong>Phạm vi:</strong> Phân tích offline toàn bộ các lượt chạy đã ghi nhận của <strong>NinoAI Gen 1 (<code>nino_ai_rmbrl_rg_v1</code>)</strong> gồm <code>10</code> campaign huấn luyện/thu thập trên Gazebo (<code>216</code> lượt train RL + <code>128</code> lượt collect), <code>5</code> bộ đánh giá policy đóng băng trên Gazebo (<code>411</code> lượt frozen: <code>fair_benchmark_v1</code>, <code>fair_benchmark_v2</code>, <code>randomized_v2</code>, <code>randomized_v3</code>, <code>randomized_v4</code>), và <code>1</code> bộ software fixture độc lập (<code>50</code> lượt trên <code>10</code> kịch bản unseen).</p>
+<p><strong>Chuẩn áp dụng:</strong> <code>principle-explain-the-number</code>, <code>technical-writing</code>, <code>benchmark-checklist</code>, <code>show-me-your-work</code>, và <code>AGENTS.md</code> của repo.</p>
+<p><strong>Trạng thái an toàn phần cứng:</strong> <code>hardware_authorized = False</code> trên mọi cấu hình.</p>
+<hr/>
+<h2>Quyết định điều hành (Đọc trước)</h2>
+<div class="verdict-box"><strong>Quyết định có phạm vi:</strong> <strong>KHÔNG khuyến nghị thay thế <code>B0</code> bằng <code>B4</code> hay <code>B8</code> trên tập OOD hiện tại; CHẤP NHẬN CÓ ĐIỀU KIỆN <code>B4</code> (<code>ninoai_randomized_v4</code>) cho mục tiêu giảm sai lệch quỹ đạo (CT RMSE) trên tập ID và địa hình ngẫu nhiên chưa thấy; CHƯA CHẤP NHẬN <code>B8</code> để triển khai.</strong></div>
+<p>Bằng chứng cốt lõi <code>[tính lại từ artifact]</code>:</p>
+<ol>
+<li><strong>Trên tập ID (<code>long_hall</code>, <code>ramp_7cm</code>, <code>pothole_2cm</code>, <code>n=9</code> lượt/arm/suite):</strong> <code>B4</code> đạt <code>100%</code> (<code>9/9</code>) ở từng suite riêng lẻ trong cả <code>5</code> suite Gazebo (chú ý 5 suite dùng <code>4</code> mốc <code>contract_sha256</code> khác nhau, không gộp thống kê chéo), vượt <code>B1</code> về tỷ lệ đạt ở <code>fair_v1</code> và <code>fair_v2</code> (<code>9/9</code> so với <code>8/9</code>), và có trung bình <code>truth_ct_rmse_cm</code> thấp hơn <code>B0</code> ở từng suite (<code>-0.53 cm</code> đến <code>-1.51 cm</code>; ghép cặp Wilcoxon <code>p = 0.0391</code> ở <code>fair_v1</code>, <code>p = 0.0977</code> ở <code>fair_v2</code>, <code>p = 0.2500</code> ở <code>rand_v4</code>). Xét riêng bản mới nhất <code>rand_v4</code> (bản duy nhất không sập actor), lợi thế <code>CT RMSE</code> tập ID của <code>B4</code> tập trung ở <code>long_hall</code> (<code>4.08</code> so với <code>5.79 cm</code>, thắng <code>3/3</code>), còn trên <code>ramp_7cm</code> gần hòa (<code>0.41</code> vs <code>0.42 cm</code>, nhưng <code>az_rms</code> tăng <code>2.82</code> vs <code>1.37 m/s²</code>) và trên <code>pothole_2cm</code> nhỉnh kém <code>B0</code> (<code>2.51</code> vs <code>2.39 cm</code>; tổng <code>5/9</code> cặp thắng). Ngoài ra <code>B1</code> chưa được chạy trong <code>rand_v4</code> (trong <code>fair_v2</code> ID, <code>B1</code> đạt <code>2.54 cm</code> và <code>az_rms = 1.88 m/s²</code>, tốt hơn <code>B4</code> trên cả hai chỉ số này nhưng trượt 1 lượt <code>pothole_2cm</code> seed 102).</li>
+<li><strong>Trên địa hình ngẫu nhiên chưa thấy (<code>HELD_OUT_RANDOMIZED</code>, <code>n=6</code> layout/suite):</strong> Bản <code>rand_v4</code> (bản duy nhất khắc phục được lỗi actor sập thành hằng số, <code>std(α_RL) = 0.0634</code> trên <code>[0.789, 0.987]</code>) giúp <code>B4</code> thắng <code>B0</code> <strong>6/6 layout</strong> về <code>CT RMSE</code> (<code>3.71</code> so với <code>4.78 cm</code>, ghép cặp <code>p = 0.0312</code>), đổi lại <code>az_rms</code> cao hơn (<code>4.98</code> so với <code>4.33 m/s²</code>). <code>B8</code> giảm nhẹ cả <code>CT RMSE</code> (<code>4.34</code> so với <code>4.78 cm</code>, thắng <code>4/6</code>) lẫn <code>az_rms</code> (<code>4.11</code> so với <code>4.33 m/s²</code>).</li>
+<li><strong>Trên tập OOD (<code>S1–S4</code>, <code>n=12</code> lượt/arm/suite):</strong> <strong>Không có bằng chứng <code>B4</code> hay <code>B8</code> cải thiện tỷ lệ đạt so với <code>B0</code>.</strong> Ở hai bộ chuẩn mới nhất, <code>B0</code> đạt tỷ lệ cao nhất (<code>fair_v2</code>: <code>B0 8/12</code> &gt; <code>B1 7/12</code> &gt; <code>B4 6/12</code> &gt; <code>B8 5/12</code>; <code>rand_v4</code>: <code>B0 9/12</code> &gt; <code>B8 7/12</code> &gt; <code>B4 5/12</code>). Riêng <code>S4_combined_extreme</code> đạt <code>0/3</code> cho mọi bộ điều khiển. Hai giới hạn vật lý gây thua ở <code>S1</code>/<code>S3</code> đã được xác định từ trace: (a) <code>B4</code> giảm tốc quá sâu (<code>α ≈ 0.77–0.85</code>) làm mất đà khi leo chùm 15 dây cáp hoặc tải lệch +3 kg khiến xe trượt khỏi hành lang <code>20 cm</code> hoặc chạm biên <code>35 cm</code>; (b) <code>B8</code> có tỷ lệ governor ghi đè SAC tới <code>91.9%–96.8%</code> và dính <code>safety_hold &gt; 0</code> trên <code>12/27</code> lượt của <code>rand_v4</code> do độ trễ suy luận đụng tải CPU máy chủ (<code>load avg ≈ 18–20</code>).</li>
+<li><strong>Trên Software Fixture (<code>n=10</code> kịch bản unseen, tách riêng hoàn toàn khỏi Gazebo):</strong> <code>B4</code> (<code>9/10</code> đạt, <code>CT RMSE = 25.0 mm</code>, <code>az_rms = 0.259 m/s²</code>) cân bằng <code>B1</code> (<code>9/10</code>, <code>54.8 mm</code>, <code>0.612</code>) và vượt <code>B0</code> (<code>8/10</code>, <code>58.4 mm</code>, <code>0.724</code>), nhưng <code>B8</code> rớt xuống <code>5/10</code> vì fallback <code>controlled_crawl</code> (<code>α = 0.25</code>) gây kẹt bánh kéo dài (<code>prolonged_stall</code>) dưới lực cản lớn.</li>
+</ol>
+<hr/>
+<h2 class="section-break">0. Kiến trúc và Công thức Toán học của NinoAI Gen 1 (<code>src/nino_ai</code>)</h2>
+<p>Phần này giải thích bộ điều khiển trước khi trình bày số liệu. Mọi công thức, tên biểu tượng và số dòng đều được đối chiếu trực tiếp tại commit <code>51ba56471049e2323015813427021bd3945da66a</code>.</p>
+<h3>0.1 Hai luồng xử lý song song và hai điểm giao nhau</h3>
+<pre><code>LUỒNG 1 (Cổ điển — Ước lượng tư thế &amp; Bám đường danh định)
+  /scan (10 Hz) + /imu/data (50 Hz, khử trọng lực 3D + LPF 5 Hz) + /joint_states (500 Hz)
+        │
+        ▼
+  CausalCorridorEstimator (predict 10 Hz + update_scan tường trái/phải 2.0 m)
+        │  -&gt; CorridorPoseEstimate(x, y, yaw, v, yaw_rate)
+        ▼
+  NominalPathFollower (PD bám tâm y=0, ưu tiên góc lái khi bão hòa bánh xe)
+        │  -&gt; (v_nom, omega_nom)
+        ├──────────────────────────────────────────────────────────┐
+        ▼  [ĐIỂM GIAO 1: SensorSnapshot tại gazebo_env.py:1281]    │ (omega_nom giữ nguyên
+                                                                   │  quyền lái cổ điển)
+LUỒNG 2 (Học máy nhân quả — Dự báo rủi ro &amp; Bảo vệ)                │
+  SensorSnapshot (10 Hz, không chứa ground truth)                  │
+        │                                                          │
+        ▼                                                          │
+  CausalHistoryBuffer.push (kiểm tra tuổi, dấu thời gian, finite)  │
+  extract_physics_features -&gt; 18D chuẩn hóa [-5, 5]                │
+        │                                                          │
+        ▼                                                          │
+  GRUTemporalEncoder (hidden 64D -&gt; latent z_t 32D)                │
+        │                                                          │
+        ├──▶ [Chỉ B6/B8] NinoWorldEnsemble.predict_step -&gt; risk_summary (4D)
+        │                                                          │
+        ▼                                                          │
+  policy_obs (62D = z_t[32] + feat[18] + nom[2] + risk[4] + proj[6])
+        │                                                          │
+        ▼  [ĐIỂM GIAO 2: Chọn hệ số điều tốc alpha tại runtime.py:708-792]
+        │  • B0: selected_alpha = 1.0 (bỏ qua RL và Governor)
+        │  • B1: ReactiveGovernor (governor_core.py) -&gt; scale in [0.55, 1.0]
+        │  • B4: RecurrentSAC.select_action -&gt; alpha_RL in [min_alpha, 1.0]
+        │  • B8: RecurrentSAC -&gt; alpha_RL -&gt; PredictiveReferenceGovernor (8 ứng viên,
+        │        NinoWorldEnsemble rollout_batch K=32, H=4, CVaR_0.90) -&gt; selected_alpha
+        │                                                          │
+        ▼                                                          ▼
+  project_slowdown (recovery_v4_contract.py: giới hạn tốc độ &amp; gia tốc bánh xe)
+        │  -&gt; projected_cmd = (v_acc, omega_acc)
+        ▼
+  SafetySupervisor.evaluate (safety.py: 12 cổng kiểm định tất định; override về (0,0))
+        │  -&gt; /cmd_vel (10 Hz)
+        ▼
+  EffortDrive._control_update (effort_drive.py: 500 Hz bản v1-v4 / 1000 Hz bản Q1)
+  (động học ngược -&gt; ramp 12 rad/s² -&gt; PI conditional_v1 -&gt; chặn 2.0 Nm -&gt; slew 10 Nm/s)
+        │
+        ▼
+  /wheel_effort_controller/commands -&gt; [tau_L, tau_R] xuống hai bánh xe</code></pre>
+<p><strong>Bảng phân nhánh hoạt động theo chế độ (<code>ControllerMode</code>, <code>src/nino_ai/nino_ai/runtime.py:88-93, 708-829</code>):</strong></p>
+<table>
+<thead><tr><th>Chế độ</th><th>Enum trong code</th><th>Nhánh hoạt động khi <code>batch.ready == True</code></th><th>Nhánh bị bỏ qua</th></tr></thead><tbody>
+<tr><td><strong>B0</strong></td><td><code>CLASSICAL = &quot;B0&quot;</code></td><td><code>NominalPathFollower</code>, <code>GRUTemporalEncoder</code> (chỉ ghi trace), <code>selected_alpha = 1.0</code>, <code>project_slowdown</code>, <code>SafetySupervisor</code></td><td><code>ReactiveGovernor</code>, <code>RecurrentSAC</code>, <code>NinoWorldEnsemble</code>, <code>PredictiveReferenceGovernor</code></td></tr>
+<tr><td><strong>B1</strong></td><td><code>REACTIVE_GOVERNOR = &quot;B1&quot;</code></td><td><code>NominalPathFollower</code>, <code>ReactiveGovernor.update</code>, <code>project_slowdown</code>, <code>SafetySupervisor</code></td><td><code>RecurrentSAC</code>, <code>NinoWorldEnsemble</code>, <code>PredictiveReferenceGovernor</code></td></tr>
+<tr><td><strong>B4</strong></td><td><code>RECURRENT_SAC = &quot;B4&quot;</code></td><td><code>NominalPathFollower</code>, <code>GRUTemporalEncoder</code>, <code>RecurrentSAC.select_action</code> (<code>risk_summary = 0</code>), <code>project_slowdown</code>, <code>SafetySupervisor</code></td><td><code>ReactiveGovernor</code>, <code>NinoWorldEnsemble</code>, <code>PredictiveReferenceGovernor</code></td></tr>
+<tr><td><strong>B6</strong></td><td><code>PREDICTIVE_GOVERNOR = &quot;B6&quot;</code></td><td><code>NominalPathFollower</code>, <code>GRUTemporalEncoder</code>, <code>NinoWorldEnsemble</code> (probe + rollout 7 ứng viên), <code>PredictiveReferenceGovernor(rl_alpha=None)</code>, <code>project_slowdown</code>, <code>SafetySupervisor</code></td><td><code>ReactiveGovernor</code>, <code>RecurrentSAC</code></td></tr>
+<tr><td><strong>B8</strong></td><td><code>RMBRL_RG = &quot;B8&quot;</code></td><td><code>NominalPathFollower</code>, <code>GRUTemporalEncoder</code>, <code>NinoWorldEnsemble</code> (1-step probe trước SAC + rollout 8 ứng viên sau SAC), <code>RecurrentSAC</code>, <code>PredictiveReferenceGovernor</code>, <code>project_slowdown</code>, <code>SafetySupervisor</code></td><td><code>ReactiveGovernor</code></td></tr>
+</tbody></table>
+<h3>0.2 Năm giai đoạn huấn luyện trong <code>gazebo_trainer.py</code></h3>
+<table>
+<thead><tr><th>Stage</th><th>Hàm thực thi (<code>file:line</code>)</th><th>Cơ chế chính</th><th>Đầu ra bắt buộc trên đĩa</th></tr></thead><tbody>
+<tr><td>1. <code>collect</code></td><td><code>stage_collect</code> (<code>gazebo_trainer.py:561-658</code>)</td><td>Thu quỹ đạo Gazebo train/val bằng các lịch chạy <code>B0</code>, <code>B1</code>, <code>alpha</code> cố định (<code>0.55..0.95</code>) và <code>random_walk</code> trên map tĩnh hoặc ngẫu nhiên.</td><td><code>collect/collected_trajectories.npz</code>, <code>collect/collection_manifest.json</code></td></tr>
+<tr><td>2. <code>world_model</code></td><td><code>stage_world_model</code> (<code>gazebo_trainer.py:904-1008</code>)</td><td>Huấn luyện trước <code>GRUTemporalEncoder</code> (<code>24</code> epoch, <code>lr=3e-3</code> qua đầu phụ dự báo 1 bước), đóng băng encoder, rồi huấn luyện <code>NinoWorldEnsemble</code> 5 thành viên (<code>40</code> epoch, <code>H=5</code>, <code>tau_v=0.16</code>, <code>tau_w=0.15</code>).</td><td><code>world_model/world_model_bundle.pt</code>, <code>world_model/world_model_metrics.json</code></td></tr>
+<tr><td>3. <code>train_rl</code></td><td><code>stage_train_rl</code> (<code>gazebo_trainer.py:1222-1498</code>)</td><td>Huấn luyện online <code>RecurrentSAC</code> (<code>B4</code> hoặc <code>B8</code>) với <code>SequenceReplayBuffer</code> (<code>burn_in=4</code>, <code>seq_len=16</code>). Rollout <strong>Dyna</strong> (<code>5</code> bước) <strong>chỉ chạy khi bật cờ <code>--pretrain-sac</code></strong> lúc <code>update_steps == 0</code> (<code>L1285-1311</code>). Fine-tune WM mỗi <code>wm_finetune_every</code> lượt (nếu <code>&gt; 0</code>). Chọn <code>best_model</code> bằng <code>BestConvergenceTracker</code> theo tuple <code>(window_pass_rate, mean_reward, -mean_az_rms)</code> khi mọi bucket đạt <code>window_per_world = 2</code>.</td><td><code>train_rl/best_model/{model.pt, world_model_bundle.pt, runtime_meta.json}</code>, <code>train_rl/latest_checkpoint/{model.pt, replay_episodes.npz, trainer_state.json}</code>, <code>convergence_history.csv</code>, <code>best_state.json</code>, <code>training_summary.json</code></td></tr>
+<tr><td>4. <code>calibrate</code></td><td><code>stage_calibrate</code> (<code>gazebo_trainer.py:1501-1631</code>)</td><td>Chạy thử 4–6 preset governor (<code>balanced</code>, <code>smooth</code>, <code>agile</code>, <code>conservative</code>, <code>rl_shield</code>, <code>rl_adaptive</code>) ở chế độ <code>B8</code>, chọn preset tối ưu <code>(mission_pass_rate, -(mean_az_rms + mean_truth_ct_rmse_cm))</code>.</td><td><code>calibrate/calibrated_governor.json</code>, <code>calibrate/checkpoints/*.json</code></td></tr>
+<tr><td>5. <code>export</code></td><td><code>stage_export</code> (<code>gazebo_trainer.py:1634-1762</code>)</td><td>Xuất <code>GRUTemporalEncoder + RecurrentActor</code> sang NumPy thuần (<code>max_abs_error &lt; 1e-5</code> trên 64 mẫu) và đo độ trễ CPU 1 luồng (<code>120</code> bước). Lưu ý: không xuất <code>NinoWorldEnsemble</code> và <code>Governor</code>.</td><td><code>export/ninoai_actor.npz</code>, <code>export/export_report.json</code></td></tr>
+</tbody></table>
+<h3>0.3 Bảng chuẩn hóa 18 Feature nhân quả (<code>contracts.py:18-81</code>, <code>history.py:26-138</code>)</h3>
+<p>Mọi feature chuẩn hóa theo công thức <code>x_norm_i = clip(x_raw_i / scale_i, -5.0, 5.0)</code> tại tần số <code>10 Hz</code>. Đặt <code>v_L = omega_L * r_L</code>, <code>v_R = omega_R * r_R</code>, <code>g = 9.80665 m/s²</code>. Trong Gazebo, <code>ImuParityTracker</code> (<code>gazebo_env.py:292-358</code>, <code>50 Hz</code>) đã quay quaternion khử trọng lực 3 trục và lọc thông thấp bậc 1 (<code>f_c = 5.0 Hz</code>, <code>tau = 1/(2*pi*5) = 0.03183 s</code>, <code>alpha_lpf = tau/(tau + dt)</code>), sau đó nạp <code>filtered_acc</code> với <code>includes_gravity = False</code>.</p>
+<table>
+<thead><tr><th>Chỉ số</th><th>Tên feature</th><th>Đơn vị</th><th>Scale <code>s_i</code></th><th>Công thức gốc (<code>history.py:72-128</code>)</th></tr></thead><tbody>
+<tr><td>0</td><td><code>v_wheel_m_s</code></td><td>m/s</td><td>0.40</td><td><code>0.5 * (v_L + v_R)</code></td></tr>
+<tr><td>1</td><td><code>yaw_wheel_rad_s</code></td><td>rad/s</td><td>0.55</td><td><code>(v_R - v_L) / L_track</code></td></tr>
+<tr><td>2</td><td><code>yaw_consistency_rad_s</code></td><td>rad/s</td><td>0.55</td><td><code>(v_R - v_L) / L_track - gyro_z</code></td></tr>
+<tr><td>3</td><td><code>wheel_asymmetry</code></td><td>1</td><td>1.00</td><td><code>(v_R - v_L) / (abs(v_R) + abs(v_L) + 0.05)</code></td></tr>
+<tr><td>4</td><td><code>vertical_accel_m_s2</code></td><td>m/s²</td><td>3.00</td><td><code>-sin(pitch)*a_x + cos(pitch)*sin(roll)*a_y + cos(pitch)*cos(roll)*a_z - g*I_grav</code></td></tr>
+<tr><td>5</td><td><code>accel_rms_m_s2</code></td><td>m/s²</td><td>3.00</td><td><code>sqrt((a_lin_x² + a_lin_y² + a_lin_z²) / 3)</code></td></tr>
+<tr><td>6</td><td><code>gyro_rms_rad_s</code></td><td>rad/s</td><td>1.00</td><td><code>sqrt((g_x² + g_y² + g_z²) / 3)</code></td></tr>
+<tr><td>7</td><td><code>vertical_jerk_m_s3</code></td><td>m/s³</td><td>20.00</td><td><code>(a_vert(t) - a_vert(t-1)) / dt</code> nếu <code>0 &lt; dt &lt;= 0.15 s</code>, ngược lại <code>0.0</code></td></tr>
+<tr><td>8</td><td><code>roll_rate_rad_s</code></td><td>rad/s</td><td>1.00</td><td><code>gyro_x</code></td></tr>
+<tr><td>9</td><td><code>pitch_rate_rad_s</code></td><td>rad/s</td><td>1.00</td><td><code>gyro_y</code></td></tr>
+<tr><td>10</td><td><code>cmd_vel_residual_m_s</code></td><td>m/s</td><td>0.25</td><td><code>prev_accepted_v - v_wheel</code></td></tr>
+<tr><td>11</td><td><code>motor_load_proxy</code></td><td>ratio</td><td>1.00</td><td>Gazebo: <code>max((abs(tau_L) + abs(tau_R))/24.0, min(5.0, abs(prev_v - v_wheel)/max_v))</code></td></tr>
+<tr><td>12</td><td><code>nominal_v_m_s</code></td><td>m/s</td><td>0.40</td><td><code>v_nom</code> từ <code>NominalPathFollower</code></td></tr>
+<tr><td>13</td><td><code>nominal_yaw_rad_s</code></td><td>rad/s</td><td>0.55</td><td><code>omega_nom</code> từ <code>NominalPathFollower</code></td></tr>
+<tr><td>14</td><td><code>prev_requested_alpha</code></td><td>ratio</td><td>1.00</td><td><code>alpha</code> yêu cầu ở bước <code>t-1</code></td></tr>
+<tr><td>15</td><td><code>prev_accepted_v_m_s</code></td><td>m/s</td><td>0.40</td><td><code>v_acc</code> sau projection ở bước <code>t-1</code></td></tr>
+<tr><td>16</td><td><code>imu_age_s</code></td><td>s</td><td>0.05</td><td>Tuổi gói IMU (<code>&gt;= 0</code>)</td></tr>
+<tr><td>17</td><td><code>wheel_age_s</code></td><td>s</td><td>0.05</td><td>Tuổi gói encoder bánh xe (<code>&gt;= 0</code>)</td></tr>
+</tbody></table>
+<h3>0.4 Công thức từng khâu cốt lõi (đối chiếu trực tiếp mã nguồn)</h3>
+<p><strong>(1) Ước lượng hành lang và Bộ bám đường <code>NominalPathFollower</code> (<code>gazebo_env.py:83-279</code>, <code>10 Hz</code>):</strong></p>
+<ul>
+<li><code>CausalCorridorEstimator</code> tích phân trung điểm vận tốc bánh + <code>gyro_z</code>, sau đó cập nhật bằng tia LiDAR (<code>/scan</code>, <code>360</code> tia) khớp OLS 2 vòng (loại nhiễu MAD) với hai tường hành lang cách tâm <code>2.0 m</code> (<code>scan_yaw_gain = 0.60</code>, <code>scan_y_gain = 0.70</code>, <code>scan_x_gain = 0.25</code>).</li>
+<li>Tâm quỹ đạo là <code>y = 0, yaw = 0</code>. Bộ bám tính <code>omega_raw = -k_py * y_est - k_pyaw * yaw_est - k_dyaw * yaw_rate</code>, với <code>(k_py, k_pyaw, k_dyaw) = (2.60, 2.20, 0.18)</code> ở <code>gazebo_shared_075ms.yaml</code> và <code>(3.20, 2.60, 0.24)</code> ở <code>gazebo_randomized_075ms.yaml</code> &amp; <code>gazebo_q1_075ms.yaml</code>.</li>
+<li><strong>Bão hòa bánh xe ưu tiên góc lái (<code>gazebo_env.py:274-278</code>):</strong> <code>omega_nom = clip(omega_raw, -omega_max, omega_max)</code>, rồi cắt vận tốc tiến <code>v_nom = min(v_raw, v_max, v_wheel_max - 0.5*abs(omega_nom)*L)</code> để không làm mất mô-men bẻ lái khi gặp dây cáp.</li>
+</ul>
+<p><strong>(2) Động học định danh và Ensemble xác suất <code>NinoWorldEnsemble</code> (<code>world_model.py:67-451, 498-732</code>):</strong></p>
+<ul>
+<li>Trạng thái dự báo 7 chiều <code>x_t = [v, omega, e_y_step, pitch_rate, roll_rate, abs(a_z), motor_load]</code>.</li>
+<li>Động học định danh <code>f_nom</code> dùng trễ bậc 1 (<code>tau_v = 0.16 s</code> trong <code>gazebo_trainer.py:942</code>, <code>tau_w = 0.15 s</code>, <code>dt = 0.10 s</code>): <code>v_{t+1}^nom = v_t + (1 - exp(-dt/tau_v))*(v_cmd - v_t)</code>, tương tự cho <code>omega</code>; suy giảm nhiễu <code>0.65</code> cho <code>(pitch_rate, roll_rate, a_z)</code> và <code>load_{t+1}^nom = 0.5*load_t + 0.20*abs(v_cmd)</code>.</li>
+<li><code>M = 5</code> thành viên MLP 2 lớp <code>SiLU</code> (<code>hidden_dim = 64</code>, <strong>không dùng <code>LayerNorm</code></strong> để giữ bất đồng OOD), đầu vào <code>[z_t(32), x_t(7), u(2)] = 41D</code>, xuất phần dư <code>Delta_mu_m</code>, <code>log_var_m in [-7.0, 2.0]</code>, và <code>stall_logit_m</code>.</li>
+<li><strong>Gaussian NLL:</strong> <code>L_NLL = 0.5 * mean(log_var + (x_{t+1} - (f_nom + Delta_mu))² * exp(-log_var))</code>; tổng loss thêm <code>0.5 * BCE(stall)</code> và <code>0.5 * mean_{h=1..5} L_NLL_h</code> với <strong><code>z_t</code> đóng băng suốt <code>H = 5</code> bước</strong>.</li>
+<li><strong>Bất định aleatoric và epistemic khi rollout (<code>world_model.py:312-314, 413-415</code>):</strong> <code>var_alea[h] = mean_{m,k}(sigma²_{m,k,h})</code>, <code>var_epi[h] = mean_k(Var_m(mu_{m,k,h}))</code> (<code>unbiased=False</code>), và <code>peak_epistemic = max_h sqrt(sum_d var_epi[h, d])</code>.</li>
+</ul>
+<p><strong>(3) Recurrent SAC (<code>learning.py:23-717</code>) — Phân biệt rõ <code>alpha_RL</code> và <code>alpha_SAC</code>:</strong></p>
+<ul>
+<li><strong><code>alpha_RL</code> (hệ số điều tốc của actor):</strong> Đầu ra squashed Gaussian <code>a_t = tanh(u) in (-1, 1)</code> ánh xạ tuyến tính sang hệ số tốc độ dọc: <code>alpha_RL = min_alpha + 0.5*(clip(a_t, -1, 1) + 1)*(max_alpha - min_alpha)</code>, chỉ giảm tốc (<code>&lt;= 1.0</code>), không vượt tốc độ danh định.</li>
+<li><strong><code>alpha_SAC</code> (nhiệt độ entropy của SAC):</strong> <code>alpha_SAC = exp(log_alpha)</code> (<code>log_alpha in [-10, 2]</code>), điều khiển trọng số phạt entropy trong mục tiêu RL. Hai đại lượng này hoàn toàn khác nhau: <code>alpha_RL</code> điều khiển robot vật lý; <code>alpha_SAC</code> chỉ tồn tại trong hàm mất mát huấn luyện.</li>
+<li><strong>Kiến trúc mạng:</strong> <code>RecurrentActor</code> nhận <code>63D</code> (<code>policy_obs 62D + prev_accepted_action 1D</code>) -&gt; <code>Linear(63,64) -&gt; LayerNorm -&gt; SiLU -&gt; GRU(64,64) -&gt; MLP(64,64) -&gt; (mean, log_std in [-5,2])</code>. <code>RecurrentTwinCritic</code> dùng <strong>một GRU(64,64) dùng chung</strong>, nhúng hành động qua <code>action_embed = Linear(1, 16) -&gt; SiLU</code> (được bổ sung từ <code>v4</code> để sửa lỗi sập actor), nối thành <code>80D</code> rồi rẽ ra hai đầu <code>q1_head</code> và <code>q2_head</code>.</li>
+<li><strong>Hàm mất mát trên chuỗi replay (<code>burn_in = 4</code>, <code>seq_len = 16</code>, chuẩn hóa theo <code>denom = max(1, sum(train_mask))</code>):</strong></li>
+<li>Mục tiêu Bellman: <code>y_t = r_t + gamma * (1 - terminated_t) * (min(Q1_targ, Q2_targ) - alpha_SAC * log_pi(a&#x27;_{t+1}))</code>, với <code>gamma = 0.99</code>, <code>tau = 0.005</code>.</li>
+<li>Critic đánh giá trên <strong><code>requested_action</code></strong> (<code>a_t^req</code>), trong khi trạng thái hồi quy bước tiếp theo điều kiện hóa trên <strong><code>accepted_action</code></strong> (<code>a_t^acc</code>).</li>
+<li><code>L_critic = sum(((Q1 - y)² + (Q2 - y)²) * mask) / denom</code>; <code>L_actor = sum((alpha_SAC * log_pi - min(Q1, Q2)) * mask) / denom</code>; <code>L_alpha = sum(-log_alpha * (log_pi_det + H_targ) * mask) / denom</code>.</li>
+</ul>
+<p><strong>(4) Governor dự báo rủi ro <code>B8</code> (<code>governor.py</code>) và Governor phản ứng <code>B1</code> (<code>governor_core.py</code>):</strong></p>
+<ul>
+<li><code>B8</code> tạo tối đa <code>8</code> chuỗi ứng viên (<code>nominal</code>, <code>mild_slowdown</code>, <code>moderate_slowdown</code>, <code>slow_cruise</code>, <code>crawl</code>, <code>smooth_recovery</code>, <code>controlled_stop</code>, và <code>rl_proposal</code>), chiếu trước không làm thay đổi trạng thái live, khử trùng lặp chuỗi lệnh giống nhau, rồi rollout hàng loạt dùng <strong>Common Random Numbers (CRN)</strong> (<code>K = 32</code>, <code>H = 4</code> trong YAML).</li>
+<li>Chi phí bất ổn từng quỹ đạo <code>k</code>: <code>C^(k) = (1/H) * sum_{h=1..H} [1.0*(a_z/8)² + 0.6*(pitch_rate/1.5)² + 0.6*(roll_rate/1.5)² + 0.8*(e_y/0.10)² + 0.4*(load/1.0)² + 3.0*p_stall]</code>.</li>
+<li><strong>Acerbi-Tasche <code>CVaR_0.90</code> chính xác (có phần lẻ):</strong> Với <code>m = K*(1 - 0.90) = 3.2</code>, <code>n_full = 3</code>, <code>f = 0.2</code>, <code>CVaR = (C_(32) + C_(31) + C_(30) + 0.2*C_(29)) / 3.2</code>.</li>
+<li><strong>Hàm chọn lệnh:</strong> <code>J(c) = w_prog * sum_h max(0, v_bar_h)*dt + w_term * V_term - lambda_risk * CVaR - lambda_unc * peak_epistemic - lambda_action * mean_h(alpha_h - alpha_RL)² - lambda_smooth * (alpha_0 - alpha_prev)²</code> (trong runtime hiện tại <code>V_term = 0</code>). Chấp nhận nếu <code>CVaR &lt;= max_cvar_cost</code>, <code>peak_epistemic &lt;= 4.5</code>, và <code>max_h p_stall &lt;= 0.75</code>; nếu không ứng viên nào đạt, fallback về <code>controlled_crawl</code> (<code>min_alpha</code>) hoặc <code>controlled_stop</code>.</li>
+<li><code>B1</code> (<code>governor_core.py:143-232</code>) tính tỷ số kích hoạt <code>R = max(a_z_filt/1.5, body_rate/0.35, e_w/(0.06 + 0.10*a_targ))</code>; khi <code>R &gt;= 1.0</code> chuyển máy trạng thái <code>CRUISE -&gt; DELAY -&gt; HOLD -&gt; RECOVER</code>, hạ tốc về <code>target_scale = 0.70</code> với độ dốc <code>0.4/s</code> (kẹp trong <code>[0.55, 1.0]</code>).</li>
+</ul>
+<p><strong>(5) Hàm Reward <code>NinoAIReward</code> (<code>reward.py:12-210</code>) và bảng trọng số thực tế:</strong></p>
+<table>
+<thead><tr><th>Hạng tử reward</th><th>Công thức thực tế</th><th><code>shared_075ms</code> (<code>w / scale</code>)</th><th><code>randomized_075ms</code> (<code>w / scale</code>)</th><th><code>q1_075ms</code> (<code>w / scale</code>)</th></tr></thead><tbody>
+<tr><td><code>progress</code></td><td><code>+w * (Delta_credit / L_route)</code> (chỉ cộng khi <code>abs(e_y) &lt;= 0.20 m</code>)</td><td><code>8.0 / 11.0</code></td><td><code>12.0 / 11.0</code></td><td><code>12.0 / 11.0</code></td></tr>
+<tr><td><code>speed_tracking</code></td><td><code>-w * ((v_act - v_mission) / s)² * dt</code></td><td><code>0.35 / 0.12</code></td><td><code>0.15 / 0.18</code></td><td><code>0.15 / 0.18</code></td></tr>
+<tr><td><code>cross_track</code></td><td><code>-w * (e_y / s)² * dt</code></td><td><code>0.25 / 0.08</code></td><td><code>1.40 / 0.06</code></td><td><code>1.40 / 0.06</code></td></tr>
+<tr><td><code>heading</code></td><td><code>-w * (e_psi / s)² * dt</code></td><td><code>0.20 / 0.40</code></td><td><code>0.20 / 0.40</code></td><td><code>0.20 / 0.40</code></td></tr>
+<tr><td><code>vertical_impact</code></td><td><code>-w * (a_z / s)² * dt</code></td><td><code>0.25 / 6.0</code></td><td><code>0.70 / 4.0</code></td><td><code>0.70 / 4.0</code></td></tr>
+<tr><td><code>road_relative_pitch</code></td><td><code>-w * ((pitch - road_pitch) / s)² * dt</code> <em>(Gazebo: <code>road_pitch = 0</code>!)</em></td><td><code>0.15 / 0.20</code></td><td><code>0.15 / 0.20</code></td><td><code>0.15 / 0.20</code></td></tr>
+<tr><td><code>pitch_rate</code> / <code>roll_rate</code></td><td><code>-w * (rate / s)² * dt</code></td><td><code>0.20 / 0.60</code></td><td><code>0.25 / 0.60</code></td><td><code>0.25 / 0.60</code></td></tr>
+<tr><td><code>motor_load</code> / <code>cmd_rate</code></td><td><code>-w * (x / s)² * dt</code></td><td><code>0.10/1.0</code>, <code>0.05/0.40</code></td><td><code>0.10/1.0</code>, <code>0.05/0.40</code></td><td><code>0.10/1.0</code>, <code>0.05/0.40</code></td></tr>
+<tr><td><code>intervention</code></td><td><code>-w * (1 - alpha_req)² * dt</code></td><td><code>0.15</code></td><td><code>0.15</code></td><td><code>0.15</code></td></tr>
+<tr><td><code>stall</code> / <code>time</code></td><td><code>-p_stall * dt</code> (khi kẹt) / <code>-p_time * dt</code></td><td><code>1.50</code> / <code>0.05</code></td><td><code>2.50</code> / <code>0.05</code></td><td><code>2.50</code> / <code>0.05</code></td></tr>
+<tr><td><code>terminal</code></td><td><code>+B_succ</code> khi đạt / <code>-P_fail</code> khi trượt</td><td><code>+25.0 / -25.0</code></td><td><code>+45.0 / -45.0</code></td><td><code>+45.0 / -45.0</code></td></tr>
+</tbody></table>
+<p><strong>(6) Projection (<code>recovery_v4_contract.py:121-179</code>), <code>SafetySupervisor</code> (<code>safety.py:36-159</code>), và Vòng PI hai bánh (<code>effort_drive.py:449-668</code>):</strong></p>
+<ul>
+<li><code>project_slowdown</code> cắt tốc độ và gia tốc từng bánh (<code>a_wheel * dt = 0.25 m/s</code> mỗi tick <code>10 Hz</code>) theo khoảng <code>[low, high]</code>, giữ nguyên <code>omega_acc = 2*half&#x27;/L</code> để việc giảm tốc không bẻ lệch quỹ đạo.</li>
+<li><code>SafetySupervisor</code> kiểm tra 12 điều kiện (E-stop, permission, fault, NaN/Inf, <code>step_dt &lt;= 0.15 s</code>, tuổi cảm biến <code>&lt;= 0.16 s</code>, nghiêng <code>&lt;= 0.45 rad</code>, biên động học, bất định <code>&lt;= 16.0</code>, độ trễ suy luận <code>&lt;= 250 ms</code>, <code>history_ready</code>, kẹt bánh <code>&gt;= 2.5 s</code>). Bất kỳ vi phạm nào đều buộc lệnh ra <code>(0.0, 0.0)</code> (<code>HOLD_BRAKE</code> nếu <code>|pitch| &gt; 0.05 rad</code>, ngược lại <code>CONTROLLED_STOP</code>; chỉ <code>emergency_stop=True</code> mới trả về <code>EMERGENCY_STOP</code>).</li>
+<li><code>EffortDrive</code> chuyển <code>(v_acc, omega_acc)</code> sang <code>(omega_L_ref, omega_R_ref) = (v ± 0.5*L*omega)/r</code>, giới hạn <code>±15 rad/s</code>, ramp tốc độ mục tiêu nội bộ <code>12 rad/s²</code>, chạy PI (<code>k_p = 0.30</code>, <code>k_i = 0.10</code>, <code>I_lim = 4.0</code>) có chống bão hòa <code>conditional_v1</code> (<code>velocity_pi.py:6-16</code>), chặn mô-men vòng vận tốc ở <code>±2.0 N·m</code>, giới hạn tốc độ biến thiên mô-men <code>10.0 N·m/s</code>, và chặn trần phần cứng <code>±12.0 N·m</code>. Tần số vòng PI là <strong>500 Hz</strong> (<code>dt = 0.002 s</code>) ở các bộ <code>v1–v4</code> và <strong>1000 Hz</strong> (<code>dt = 0.001 s</code>) ở bộ <code>q1_shot1</code>.</li>
+</ul>
+<h3>0.5 Tiêu chí đạt/trượt, <code>terminated</code> vs <code>truncated</code>, dữ liệu lỗi và ảnh hưởng đến Replay/Bootstrap</h3>
+<ul>
+<li><strong>Các nhãn <code>outcome</code> thực tế trong <code>gazebo_env.py:1503-1752</code>:</strong> Chỉ có đúng 3 giá trị <code>&quot;SUCCEEDED&quot;</code>, <code>&quot;FAILED&quot;</code>, và <code>&quot;TIME_LIMIT&quot;</code>.</li>
+<li><strong>Tiêu chí đạt một lượt (<code>mission_pass</code>, <code>gazebo_env.py:752-756</code>):</strong> Phải đồng thời thỏa 3 điều kiện: (1) <code>outcome == &quot;SUCCEEDED&quot;</code> (đến đích trong bán kính <code>0.25 m</code> và lệch góc <code>|yaw| &lt;= 0.25 rad</code>), (2) <code>infeasibility_stop == False</code> (không bị <code>&gt;= 12</code> bước safety hold liên tiếp ngoài warmup), và (3) <code>truth_ct_max_m &lt;= 0.20 m</code> (sai lệch ngang thực tế ở tần số ~50 Hz không vượt <code>20 cm</code> ở bất kỳ thời điểm nào). Do đó một lượt có thể <code>outcome = &quot;SUCCEEDED&quot;</code> nhưng vẫn <code>mission_pass = False</code> nếu từng văng quá <code>20 cm</code> (ví dụ <code>B0</code> trên <code>S1</code> ở <code>fair_v1</code> hay <code>B0</code> ở <code>rand_v3</code>).</li>
+<li><strong>Ngưỡng dừng thất bại vật lý (<code>step_world</code>, <code>L1506-1514</code>):</strong> <code>excessive_tilt</code> (<code>&gt; 0.45 rad</code>), <code>corridor_departure</code> (<code>&gt; 0.35 m</code>), <code>prolonged_stall</code> (<code>&gt;= 2.5 s</code> khi <code>v_cmd &gt;= 0.05 m/s</code> mà <code>max(|v_L|, |v_R|) &lt; 0.02 m/s</code>), hoặc <code>safety_hold_abort</code> (<code>&gt;= 12</code> bước không an toàn liên tiếp).</li>
+<li><strong>Ảnh hưởng lên <code>SequenceReplayBuffer</code> và Bellman bootstrap (<code>learning.py:669-670</code>):</strong></li>
+<li><code>SUCCEEDED</code>, <code>FAILED</code> vật lý, và <code>safety_hold_abort</code> đều gán <code>terminated = True, truncated = False</code> -&gt; hệ số <code>(1 - terminated) = 0</code>, <strong>ngắt bootstrap</strong> tại trạng thái cuối.</li>
+<li><code>TIME_LIMIT</code> (hết <code>45 s</code> hoặc <code>90 s</code>) gán <code>terminated = False, truncated = True</code> -&gt; hệ số <code>(1 - terminated) = 1</code>, <strong>giữ bootstrap</strong> để critic không đánh đồng hết giờ với tai nạn vật lý.</li>
+<li>Khi phát hiện dấu thời gian trùng, đảo ngược, nhảy khoảng <code>&gt; 0.15 s</code>, cảm biến quá cũ hoặc <code>NaN/Inf</code>, <code>CausalHistoryBuffer</code> tự xóa sạch bộ đệm (<code>ready = False</code>), đồng thời <code>NinoAIRuntime</code> xóa toàn bộ hidden state của encoder/actor GRU, đặt lại <code>ProjectionState()</code>, và ép <code>SafetySupervisor</code> phát <code>(0, 0)</code> cho đến khi tích đủ 5 khung liên tiếp hợp lệ (<code>warmup</code>).</li>
+</ul>
+<h3>0.6 Ví dụ số kiểm chứng từng bước (Action -&gt; Tốc độ và Mô-men bánh xe)</h3>
+<p>Xét một tick điều khiển điển hình theo <code>gazebo_randomized_075ms.yaml</code> (<code>min_alpha = 0.72, max_alpha = 1.0, r = 0.0625 m, L = 0.34273666 m, dt = 0.10 s, v_wheel_max = 0.9375 m/s, a_wheel = 2.50 m/s²</code>) và <code>effort_drive_matched_075ms.yaml</code> (<code>500 Hz, dt_ctrl = 0.002 s, k_p = 0.30, k_i = 0.10, max_vel_torque = 2.0 N·m, max_effort_rate = 10.0 N·m/s</code>). Giả sử sau warmup, đầu vào tại bước <code>t</code> là <code>a_t = 0.20</code>, <code>(v_nom, omega_nom) = (0.75 m/s, 0.40 rad/s)</code>, và lệnh bước trước <code>u_prev = (0.72 m/s, 0.20 rad/s)</code>.</p>
+<p><strong>Bước 1. Từ action <code>a_t</code> sang hệ số điều tốc <code>alpha_RL</code> và tốc độ yêu cầu (<code>learning.py:30-35</code>):</strong></p>
+<ul>
+<li><code>alpha_RL = 0.72 + 0.5 * (0.20 + 1.0) * (1.0 - 0.72) = 0.72 + 0.168 = 0.888</code>.</li>
+<li><code>v_req = 0.888 * 0.75 = 0.666 m/s</code>, <code>omega_req = 0.40 rad/s</code>.</li>
+<li>Đổi sang đầu vào của <code>project_slowdown</code> (<code>governor.py:135-138</code>): <code>slowdown = (1 - 0.888) * 0.75 = 0.084 m/s</code>, <code>proj_action = 2 * 0.084 / 0.80 - 1.0 = -0.79</code>.</li>
+</ul>
+<p><strong>Bước 2. Chiếu ràng buộc <code>project_slowdown</code> (<code>recovery_v4_contract.py:149-179</code>):</strong></p>
+<ul>
+<li><code>half = 0.40 * 0.34273666 / 2 = 0.068547 m/s</code>; <code>w_req = (0.681453, 0.818547) m/s</code>.</li>
+<li>Từ <code>u_prev = (0.72, 0.20)</code>: <code>half_prev = 0.034274 m/s</code>, <code>w_fin_prev = (0.685726, 0.754274) m/s</code>. Bước slew tối đa <code>delta_max = 2.50 * 0.10 = 0.25 m/s</code>; chênh lệch lớn nhất <code>0.064274 &lt;= 0.25</code> nên <code>baseline = w_req</code>, <code>common = 0.75 m/s</code>.</li>
+<li>Biên khả thi: <code>low = max(0.068547, -0.05, 0.504274, 0.435726) = 0.504274 m/s</code>; <code>high = min(0.75, 0.80, 0.868953, 1.004274, 0.935726) = 0.75 m/s</code>.</li>
+<li>Vì <code>0.504274 &lt;= 0.666 &lt;= 0.75</code>, lệnh sau projection giữ nguyên <strong><code>(v_acc, omega_acc) = (0.666 m/s, 0.40 rad/s)</code></strong>, tương ứng vận tốc tuyến tính hai bánh <code>(0.597453, 0.734547) m/s</code>.</li>
+</ul>
+<p><strong>Bước 3. Cổng an toàn <code>SafetySupervisor</code> (<code>safety.py:91-142</code>):</strong></p>
+<ul>
+<li>Kiểm tra <code>0 &lt;= 0.666 &lt;= 0.80</code>, <code>abs(0.40) &lt;= 1.50</code>, và <code>0.666 + 0.068547 = 0.734547 &lt;= 0.9375</code>. Với cảm biến tươi và hợp lệ -&gt; <code>SafetyAction.ALLOW</code>, gửi <code>/cmd_vel = (0.666, 0.40)</code>.</li>
+</ul>
+<p><strong>Bước 4. Động học ngược và tick PI 500 Hz đầu tiên trong <code>effort_drive.py</code>:</strong></p>
+<ul>
+<li>Tốc độ góc mục tiêu hai bánh (<code>1/r = 16</code>): <strong><code>omega_L_ref = 9.5592 rad/s</code></strong>, <strong><code>omega_R_ref = 11.7528 rad/s</code></strong> (nằm trong <code>±15 rad/s</code>).</li>
+<li>Nếu hai bánh đang bám ổn định <code>u_prev</code> ở <code>(10.9716, 12.0684) rad/s</code> với <code>I_0 = 0, tau_prev = 0</code>, bộ ramp nội bộ (<code>12.0 rad/s² * 0.002 s = 0.024 rad/s/tick</code>) dịch mục tiêu xuống <code>(10.9476, 12.0444) rad/s</code>, tạo sai số <code>e_L = e_R = -0.024 rad/s</code>.</li>
+<li>PI <code>conditional_v1</code>: <code>I_1 = -0.000048 rad</code>, <strong><code>tau_PI = 0.30*(-0.024) + 0.10*(-0.000048) = -0.0072048 N·m</code></strong> cho mỗi bánh. Vì <code>abs(-0.0072048) &lt;= 0.02 N·m/tick</code> (<code>10 N·m/s * 0.002 s</code>), mô-men xuất xuống bánh là <strong><code>(-0.0072048, -0.0072048) N·m</code></strong> (chưa chạm giới hạn slew). <em>(Ghi chú: nếu sai số đột ngột bằng toàn phần <code>(-1.4124, -0.3156) rad/s</code> do trượt bánh, PI tính <code>(-0.4240, -0.0947) N·m</code> và bộ giới hạn slew cắt về <code>(-0.02, -0.02) N·m</code> ở tick đầu.)</em></li>
+</ul>
+<h3>0.7 Đối chiếu sai lệch giữa tài liệu (<code>docs/ninoai/*.md</code>) và mã nguồn/cấu hình thực tế</h3>
+<table>
+<thead><tr><th>Tài liệu (<code>docs/ninoai/*.md</code>)</th><th>Nội dung ghi trong tài liệu</th><th>Giá trị thực tế trong code / YAML <code>[đối chiếu code]</code></th><th>Nguồn kiểm chứng</th></tr></thead><tbody>
+<tr><td><code>NINOAI_ARCHITECTURE.md:27-31</code></td><td>Dùng buffer 3 thang thời gian + tái sử dụng <code>recovery_v5_contract</code></td><td><code>gazebo_trainer.py</code> chỉ dùng 1 vòng <code>GRUTemporalEncoder</code> (<code>multi_timescale=False</code>), <code>export_npz.py</code> từ chối <code>MultiTimescaleEncoder</code>, và <code>recovery_v5_contract</code> không hề được import</td><td><code>history.py:159</code>, <code>export_npz.py:411</code>, <code>runtime.py:15</code></td></tr>
+<tr><td><code>NINOAI_ARCHITECTURE.md:37-41,69</code></td><td>Đặt <code>NinoWorld</code> trước SAC 1 lần; ghi &quot;twin-critic GRUs&quot;</td><td>Ở <code>B8</code>, <code>NinoWorldEnsemble</code> chạy <strong>2 lần</strong> (probe 1 bước trước SAC + rollout sau SAC). <code>RecurrentTwinCritic</code> chỉ có <strong>1 GRU dùng chung</strong> cho 2 đầu Q</td><td><code>runtime.py:690-792</code>, <code>learning.py:225-245</code></td></tr>
+<tr><td><code>NINOAI_ARCHITECTURE.md:66-67</code></td><td>Phạt bất định trung bình <code>mean(sigma_epi)</code>; <code>K=32..64</code></td><td><code>governor.py</code> phạt <strong><code>peak_epistemic_uncertainty</code></strong> (<code>max_h</code>); mọi YAML Gazebo đặt <code>H=4, K=32</code> (khác mặc định code <code>5, 64</code>)</td><td><code>governor.py:499-500</code>, <code>gazebo_*.yaml:23-24</code></td></tr>
+<tr><td><code>NINOAI_ARCHITECTURE.md:72</code></td><td>Dùng <code>road_pitch_rad</code> để không phạt leo dốc</td><td><code>gazebo_env.py:1526-1545</code> <strong>không truyền</strong> <code>road_pitch_rad</code> vào reward hay runtime -&gt; mặc định <code>0.0</code>, nên độ nghiêng dốc vẫn bị phạt trong Gazebo</td><td><code>gazebo_env.py:1526-1545</code>, <code>reward.py:94-96</code></td></tr>
+<tr><td><code>OBSERVATION_AND_ACTION_CONTRACTS.md:10,45</code></td><td>Chỉ nêu vector 18D; <code>alpha_RL in [0.25, 1.0]</code></td><td>Đầu vào thực của <code>RecurrentSAC</code> là <strong><code>62D</code></strong> (<code>policy_obs</code> + <code>1D</code> <code>prev_action</code> = <code>63D</code>); <code>min_alpha</code> thực tế là <code>0.60</code> (<code>shared</code>), <code>0.72</code> (<code>randomized</code>), <code>0.82</code> (<code>q1</code>)</td><td><code>runtime.py:309,435-464</code>, <code>gazebo_*.yaml:9</code></td></tr>
+<tr><td><code>SIM_TO_REAL_AND_SAFETY.md:14-20</code></td><td>Gọi hành động <code>SAFE_FALLBACK</code>; <code>stall_window=1.2s</code>, <code>max_epi=1.5</code>, <code>max_inf=50ms</code>, <code>max_sensor_age=0.05s</code></td><td>Enum thực chỉ có <code>{ALLOW, CONTROLLED_STOP, HOLD_BRAKE, EMERGENCY_STOP}</code>; YAML Gazebo nới ngưỡng thành <code>stall_window=2.5s</code>, <code>max_epi=16.0</code>, <code>max_inf=250ms</code>, <code>max_sensor_age=0.12–0.16s</code></td><td><code>contracts.py:408-412</code>, <code>gazebo_*.yaml:12-19</code></td></tr>
+<tr><td><code>NINOAI_ARCHITECTURE.md:4</code></td><td>&quot;zero ROS runtime dependency&quot;</td><td>Lõi suy luận <code>runtime.py</code> không import <code>rclpy</code>, nhưng lớp chạy Gazebo <code>gazebo_env.py</code> phụ thuộc ROS2/<code>rclpy</code> và Gazebo Harmonic</td><td><code>gazebo_env.py:1050-1150</code></td></tr>
+</tbody></table>
+<hr/>
+<h2 class="section-break">1. Bảng Nguồn, Định danh Contract và Xác minh Thực thi</h2>
+<h3>1.1 Sổ cái toàn bộ campaign đã ghi nhận (<code>[tính lại từ artifact]</code>)</h3>
+<p>Mọi chiến dịch đều chạy trên máy chủ Linux (<code>HEAD = 51ba56471049e2323015813427021bd3945da66a</code>, CPU 1 luồng khi export/inference, GPU driver bị lỗi 804 nên huấn luyện hoàn toàn trên <code>device=&quot;cpu&quot;</code>). Tổng cộng <strong>6 mốc <code>contract_sha256</code> khác nhau trên Gazebo</strong> (cộng thêm <code>1</code> mốc cho software fixture = <code>7</code> mốc tổng) xuất hiện trong thư mục <code>runs/</code>; do đó <strong>không được gộp số liệu chéo qua các mốc contract khác nhau</strong>. Lưu ý thêm: <code>contract_sha256</code> chỉ băm phần <code>envelope</code>, nên <code>rand_v3</code> và <code>rand_v4</code> dùng chung <code>e4c13f653039</code> nhưng vẫn khác hệ số <code>NominalPathFollower</code> (<code>2.6/2.2/0.18</code> -&gt; <code>3.2/2.6/0.24</code>), trọng số reward và siêu tham số SAC (<code>init_alpha</code>, <code>target_entropy</code>).</p>
+<table class="wide">
+<thead><tr><th>Run ID</th><th>Loại / Engine</th><th>Mốc thời gian (UTC)</th><th><code>contract_sha256</code> (12 ký tự)</th><th>Cấu hình chính</th><th>Collect (train / val)</th><th>Train RL (ep / env_steps / upd)</th><th>Dyna (<code>--pretrain-sac</code>)</th><th><code>best_step</code> (ep)</th><th>Governor thắng</th><th>Trạng thái</th></tr></thead><tbody>
+<tr><td><code>ninoai_gazebo_v1</code></td><td>Train Gazebo 500 Hz</td><td><code>2026-12-05T07:24Z</code></td><td><code>c58702282a5e</code></td><td>Static, cũ</td><td>24 (18/6), 5,375 bước</td><td>20 / 9,000 / 1,056 (<code>0/20</code> đạt)</td><td>Có (<code>96</code> pretrain upd; <code>16</code> Dyna ep trong RAM, không ghi vào <code>replay_npz</code>)</td><td><code>528</code> (ep 9, <code>pass=0%</code>)</td><td>Chưa chạy</td><td>Lỗi cấu hình sớm (<code>safety_hold</code> ~58%)</td></tr>
+<tr><td><code>ninoai_gazebo_shot2</code></td><td>Train Gazebo 500 Hz</td><td><code>2026-12-05T16:00Z</code></td><td><code>e783b38a2070</code></td><td>Static, trung gian</td><td>Tái dùng <code>v1</code></td><td>20 / 4,111 / 1,056 (<code>13/20</code> đạt)</td><td>Có (<code>96</code> pretrain upd; không ghi vào <code>replay_npz</code>)</td><td><code>864</code> (ep 16)</td><td>Chưa chạy</td><td>Hoàn tất train, thay bằng <code>shot3</code></td></tr>
+<tr><td><code>ninoai_gazebo_shot3</code></td><td>Train Gazebo 500 Hz</td><td><code>2026-12-05T16:56Z</code></td><td><code>9b358a9bf5eb</code></td><td><code>shared_075ms</code> (<code>α≥0.60</code>, <code>B8</code>)</td><td>Tái dùng <code>v1</code></td><td>20 / 3,634 / 1,056 (<code>20/20</code> đạt)</td><td>Có (<code>96</code> pretrain upd; không ghi vào <code>replay_npz</code>)</td><td><code>1008</code> (ep 19)</td><td><code>conservative</code> (<code>α_floor=0.65</code>)</td><td>Hoàn tất đủ 5 stage (<code>fair_v1</code>)</td></tr>
+<tr><td><code>ninoai_gazebo_shot3_v2_eval</code></td><td>Calibrate/Export 500 Hz</td><td><code>2026-12-06T12:08Z</code></td><td><code>9b358a9bf5eb</code></td><td>Hiệu chuẩn lại <code>shot3</code> sau bản vá <code>ImuParityTracker</code></td><td>—</td><td>0 (tái dùng <code>shot3</code>)</td><td>—</td><td>Dùng <code>shot3</code> (<code>1008</code>)</td><td><code>conservative</code></td><td>Hoàn tất calibrate + export (<code>fair_v2</code>)</td></tr>
+<tr><td><code>ninoai_randomized_v1</code></td><td>WM Gazebo 500 Hz</td><td><code>2026-12-06T14:43Z</code></td><td><code>3d71459b21e7</code></td><td>Rand (chưa sửa LPF nhân quả)</td><td>36 (24/12), 7,413 bước</td><td>0 (dừng ở WM, CF <code>37.5%</code>)</td><td>—</td><td>—</td><td>—</td><td>Bỏ vì WM không đạt (<code>RMSE 4.14</code>)</td></tr>
+<tr><td><code>ninoai_randomized_v2</code></td><td>Train Gazebo 500 Hz</td><td><code>2026-12-06T16:09Z</code></td><td><code>3d71459b21e7</code></td><td>Rand sau bản vá LPF 5 Hz (<code>max_yaw=1.20</code>, <code>B8</code>)</td><td>36 (24/12), 7,539 bước</td><td>36 / 6,742 / 912 (<code>34/36</code> đạt)</td><td>Có (<code>48</code> pretrain upd; không ghi vào <code>replay_npz</code>)</td><td><code>912</code> (ep 36)</td><td><code>smooth</code></td><td>Hoàn tất + 81 lượt <code>quality_eval</code></td></tr>
+<tr><td><code>ninoai_randomized_v3</code></td><td>Train Gazebo 500 Hz</td><td><code>2026-12-07T04:27Z</code></td><td><code>e4c13f653039</code></td><td><code>randomized_075ms</code> (<code>α≥0.72</code>, <code>B4</code>)</td><td>Tái dùng <code>v2</code></td><td>40 / 8,005 / 1,344 (<code>39/40</code> đạt)</td><td>Có (<code>64</code> pretrain upd; không ghi vào <code>replay_npz</code>)</td><td><code>1024</code> (ep 30)</td><td><code>rl_shield</code></td><td>Hoàn tất + 81 lượt <code>quality_eval</code> (actor phẳng)</td></tr>
+<tr><td><code>ninoai_randomized_v4</code></td><td>Train Gazebo 500 Hz</td><td><code>2026-12-07T06:52Z</code></td><td><code>e4c13f653039</code></td><td><code>randomized_075ms</code> (<code>init_α=0.05</code>, <code>action_embed</code>, <code>kp=3.2</code>, <code>B4</code>)</td><td>Tái dùng <code>v2</code></td><td>40 / 8,283 / 1,560 (<code>39/40</code> đạt)</td><td>Không (<code>step_ep1 = 0</code>, <code>0</code> Dyna)</td><td><code>1400</code> (ep 36)</td><td><code>smooth</code></td><td>Hoàn tất + 81 lượt <code>quality_eval</code> (trước <code>gov-crn-dedup</code>)</td></tr>
+<tr><td><code>ninoai_q1_shot1</code></td><td>Train Gazebo <strong>1000 Hz</strong></td><td><code>2026-12-07T12:12Z</code> <em>(đang mở)</em></td><td><code>ad6a80db1870</code></td><td><code>q1_075ms</code> (<code>α≥0.82</code>, <code>dl=90s</code>, <code>B4</code>)</td><td>32 (20/12), 6,431 bước</td><td>40 / 8,025 / 1,560 (<code>40/40</code> đạt, resume từ ep 12)</td><td>Không (<code>step_ep1 = 0</code>, <code>0</code> Dyna)</td><td><strong><code>None</code> (lỗi resume!)</strong></td><td><strong>Bị hủy giữa chừng (censored)</strong></td><td>Mở: xong <code>train_rl</code>, chưa xong <code>calibrate</code>/<code>eval</code></td></tr>
+<tr><td><code>ninoai_q1_wm_tune</code></td><td>WM offline 1000 Hz</td><td><code>2026-12-07T09:20Z</code></td><td><code>ad6a80db1870</code></td><td>Thử nghiệm WM 60 epoch (<code>seed=7</code>) trên archive <code>q1_shot1</code></td><td>Tái dùng <code>q1_shot1</code></td><td>0 (WM <code>RMSE 0.744</code>, CF <code>64.6%</code>)</td><td>—</td><td>—</td><td>—</td><td>Không chọn (CF thấp hơn 40 epoch <code>68.8%</code>)</td></tr>
+<tr><td><code>ninoai_fair_benchmark_v1</code></td><td>Frozen Gazebo 500 Hz</td><td><code>2026-12-05T17:39Z</code></td><td><code>9b358a9bf5eb</code></td><td><code>B0/B1/B4/B8</code> × (3 ID + 4 OOD) × 3 seeds (<code>100..102</code>)</td><td>—</td><td>84/84 lượt (84 checkpoint JSON)</td><td>—</td><td>Dùng <code>shot3</code></td><td><code>conservative</code></td><td>Đầy đủ, không có lượt <code>unknown</code></td></tr>
+<tr><td><code>ninoai_fair_benchmark_v2</code></td><td>Frozen Gazebo 500 Hz</td><td><code>2026-12-06T13:02Z</code></td><td><code>9b358a9bf5eb</code></td><td>Giống <code>v1</code>, sau bản vá <code>mission_pass</code> + cắt cửa sổ <code>ImuParityTracker</code> (<code>11:57Z</code>)</td><td>—</td><td>84/84 lượt (84 checkpoint JSON)</td><td>—</td><td>Dùng <code>shot3_v2_eval</code></td><td><code>conservative</code></td><td>Đầy đủ, không có lượt <code>unknown</code></td></tr>
+<tr><td><code>ninoai_ablation_receipt.json</code></td><td>Software Fixture</td><td><code>2026-12-04</code></td><td><code>dc73d841...</code> <em>(fixture)</em></td><td><code>ClosedLoopTerrainFixture</code>, <code>calibrated_to_gazebo=False</code></td><td>48 train / 15 val</td><td>16 ep (<code>240</code> bước SAC), 50 lượt frozen (<code>5 arms × 10 unseen</code>)</td><td>0</td><td>Cuối train</td><td>Mặc định fixture</td><td>Tách riêng hoàn toàn khỏi Gazebo</td></tr>
+</tbody></table>
+<h3>1.2 Kiểm định chất lượng nguồn (QC) và danh mục artifact thiếu</h3>
+<ul>
+<li><strong>Đối chiếu World Model (<code>[tính lại từ artifact]</code>):</strong> <code>shot3</code> có <code>val_1step_rmse = 2.011</code>, <code>cf_rank_acc = 58.3%</code>; sau khi sửa bộ lọc LPF nhân quả từ <code>rand_v2</code> trở đi, <code>val_1step_rmse</code> giảm gần 3 lần xuống <code>0.694–0.696</code> (<code>rand_v2..v4</code>) và <code>cf_rank_acc</code> đạt <code>77.1%</code> (<code>37/48</code> cặp ở <code>rand_v4</code>, <code>coverage_90 = 95.3%/93.7%</code>). Bản <code>q1_shot1</code> (<code>1000 Hz</code>, <code>min_alpha = 0.82</code>) đạt <code>val_1step_rmse = 0.761</code>, <code>cf_rank_acc = 68.8%</code> (<code>33/48</code>).</li>
+<li><strong>Phát hiện lỗi thật khi kiểm toán <code>ninoai_q1_shot1</code> (<code>[tính lại từ artifact]</code>):</strong> Dù <code>40/40</code> lượt huấn luyện đều đạt và cả 7 nhóm bản đồ đều có <code>n &gt;= 2</code> lượt (<code>rand_pothole: 2</code>, <code>pothole_2cm: 3</code>, <code>rand_ramp: 3</code>, <code>ramp_7cm: 4</code>, <code>long_hall: 5</code>, <code>rand_cables: 8</code>, <code>rand_mixed: 15</code>), cột <code>window_ready</code> trong <code>runs/ninoai_q1_shot1/train_rl/convergence_history.csv</code> bằng <code>0</code> ở cả <code>40/40</code> dòng và <code>best_step = None</code>! Nguyên nhân trực tiếp: job bị <code>TimeoutError</code> ở lượt 12 và resume chạy <code>28</code> lượt cuối (<code>episodes_ran_this_call = 28</code>), trong khi <code>BestConvergenceTracker</code> không nạp lại lịch sử 12 lượt đầu (nơi có 1 trong 2 lượt <code>rand_pothole</code>), làm <code>rand_pothole</code> chỉ còn <code>1</code> lượt trong cửa sổ và không bao giờ kích hoạt lưu <code>best_model/model.pt</code>.</li>
+<li><strong>Đối chiếu số liệu báo cáo repo vs tính lại từ CSV:</strong> Toàn bộ bảng <code>NinoAI-B0/B1/B4/B8</code> trong <code>runs/ninoai_fair_benchmark_v1/FAIR_BENCHMARK_REPORT.md</code>, <code>runs/ninoai_fair_benchmark_v2/FAIR_BENCHMARK_REPORT.md</code>, và <code>runs/ninoai_randomized_v4/quality_eval/QUALITY_REPORT.md</code> khớp <code>100%</code> (sai lệch <code>&lt;= 0.01</code>) với kết quả tính lại trực tiếp từ <code>ninoai_episodes.csv</code> và <code>ninoai_quality_episodes.csv</code>.</li>
+<li><strong>Artifact còn thiếu cần bổ sung (<code>[chưa có dữ liệu]</code>):</strong></li>
+</ul>
+<ol>
+<li><code>runs/ninoai_q1_shot1/calibrate/calibrated_governor.json</code>, <code>export/export_report.json</code>, và <code>q1_benchmark/ninoai_q1_episodes.csv</code> (chưa hoàn tất đánh giá đóng băng cho bản 1000 Hz).</li>
+<li>Arm <code>B1</code> (<code>ReactiveGovernor</code>) chưa được chạy trong <code>runs/ninoai_randomized_v{2,3,4}/quality_eval/</code> (chỉ có <code>B0</code>, <code>B4</code>, <code>B8</code>).</li>
+<li>Các file <code>training_summary.json</code> không lưu trường <code>seed</code> huấn luyện và cờ <code>pretrain_sac</code> / <code>wm_finetune_every</code> (phải suy luận từ <code>replay_episodes.npz</code> và <code>world_model_finetune_meta.json</code>).</li>
+<li>Chưa có phép đo trực tiếp trên phần cứng Raspberry Pi 5 (mọi độ trễ <code>20.26–23.25 ms</code> đều đo trên CPU x86_64 máy chủ).</li>
+</ol>
+<hr/>
+<h2 class="section-break">2. Chẩn đoán Quá trình Huấn luyện Recurrent SAC</h2>
+<figure><img src="file:///home/tuanmac/ninorobot/runs/ninoai_gen1_eval_report_20261208/figures/fig2_training_curves_all_runs.png" alt="Biểu đồ tiến trình huấn luyện Recurrent SAC theo bước cập nhật và số episode"/><figcaption>Biểu đồ tiến trình huấn luyện Recurrent SAC theo bước cập nhật và số episode</figcaption></figure>
+<h3>2.1 Tổng hợp huấn luyện theo khối bước (<code>[tính lại từ artifact]</code>)</h3>
+<table class="wide">
+<thead><tr><th>Campaign</th><th>Khối Episode</th><th>Bước cập nhật</th><th>Đạt / Tổng</th><th>Return TB</th><th>CT RMSE (cm)</th><th>Az RMS (m/s²)</th><th>α_RL TB ± std</th><th>α_SAC cuối</th><th>Q_mean cuối</th><th>Actor loss</th><th>Critic loss</th></tr></thead><tbody>
+<tr><td><code>ninoai_gazebo_shot3</code></td><td>ep 1..5</td><td>144..336</td><td>5/5</td><td>-29.8</td><td>4.88</td><td>4.14</td><td>0.981 ± 0.014</td><td>0.9034</td><td>0.25</td><td>-0.89</td><td>42.73</td></tr>
+<tr><td><code>ninoai_gazebo_shot3</code></td><td>ep 6..10</td><td>384..576</td><td>5/5</td><td>-11.9</td><td>3.95</td><td>3.62</td><td>0.982 ± 0.019</td><td>0.8405</td><td>0.59</td><td>-1.16</td><td>23.92</td></tr>
+<tr><td><code>ninoai_gazebo_shot3</code></td><td>ep 11..15</td><td>624..816</td><td>5/5</td><td>-24.1</td><td>4.47</td><td>3.58</td><td>0.982 ± 0.009</td><td>0.7822</td><td>-0.01</td><td>-0.38</td><td>54.41</td></tr>
+<tr><td><code>ninoai_gazebo_shot3</code></td><td>ep 16..20</td><td>864..1056</td><td>5/5</td><td>-4.4</td><td>3.33</td><td>2.51</td><td>0.977 ± 0.018</td><td>0.7281</td><td>0.02</td><td>-0.40</td><td>89.01</td></tr>
+<tr><td><code>ninoai_randomized_v2</code></td><td>ep 1..9</td><td>72..264</td><td>9/9</td><td>-3.6</td><td>4.11</td><td>2.48</td><td>0.991 ± 0.004</td><td>0.9229</td><td>0.19</td><td>-0.73</td><td>0.72</td></tr>
+<tr><td><code>ninoai_randomized_v2</code></td><td>ep 10..18</td><td>288..480</td><td>8/9</td><td>-23.2</td><td>4.26</td><td>3.90</td><td>0.989 ± 0.005</td><td>0.8647</td><td>0.39</td><td>-0.99</td><td>0.78</td></tr>
+<tr><td><code>ninoai_randomized_v2</code></td><td>ep 19..27</td><td>504..696</td><td>9/9</td><td>-53.6</td><td>5.15</td><td>5.86</td><td>0.987 ± 0.006</td><td>0.8104</td><td>0.48</td><td>-1.07</td><td>2.83</td></tr>
+<tr><td><code>ninoai_randomized_v2</code></td><td>ep 28..36</td><td>720..912</td><td>8/9</td><td>-62.1</td><td>5.56</td><td>4.56</td><td>0.991 ± 0.006</td><td>0.7594</td><td>1.01</td><td>-1.69</td><td>4.59</td></tr>
+<tr><td><code>ninoai_randomized_v3</code></td><td>ep 1..10</td><td>96..384</td><td>10/10</td><td>0.6</td><td>3.00</td><td>2.57</td><td>0.864 ± 0.004</td><td>0.8243</td><td>0.36</td><td>-0.94</td><td>4.35</td></tr>
+<tr><td><code>ninoai_randomized_v3</code></td><td>ep 11..20</td><td>416..704</td><td>9/10</td><td>-21.9</td><td>4.19</td><td>2.69</td><td>0.865 ± 0.006</td><td>0.7022</td><td>0.88</td><td>-1.43</td><td>1.99</td></tr>
+<tr><td><code>ninoai_randomized_v3</code></td><td>ep 21..30</td><td>736..1024</td><td>10/10</td><td>-35.1</td><td>4.09</td><td>4.17</td><td>0.862 ± 0.005</td><td>0.5983</td><td>0.85</td><td>-1.31</td><td>1.89</td></tr>
+<tr><td><code>ninoai_randomized_v3</code></td><td>ep 31..40</td><td>1056..1344</td><td>10/10</td><td>-48.7</td><td>3.97</td><td>4.95</td><td>0.862 ± 0.005</td><td>0.5097</td><td>1.11</td><td>-1.57</td><td>4.72</td></tr>
+<tr><td><code>ninoai_randomized_v4</code></td><td>ep 1..10</td><td>0..360</td><td>9/10</td><td>-13.0</td><td>2.84</td><td>2.65</td><td>0.883 ± 0.047</td><td>0.0250</td><td>0.22</td><td>-0.18</td><td>1.19</td></tr>
+<tr><td><code>ninoai_randomized_v4</code></td><td>ep 11..20</td><td>400..760</td><td>10/10</td><td>-5.5</td><td>3.43</td><td>2.72</td><td>0.878 ± 0.063</td><td>0.0107</td><td>-0.42</td><td>0.47</td><td>1.10</td></tr>
+<tr><td><code>ninoai_randomized_v4</code></td><td>ep 21..30</td><td>800..1160</td><td>10/10</td><td>-68.6</td><td>3.57</td><td>4.54</td><td>0.801 ± 0.044</td><td>0.0076</td><td>-1.72</td><td>1.52</td><td>10.16</td></tr>
+<tr><td><code>ninoai_randomized_v4</code></td><td>ep 31..40</td><td>1200..1560</td><td>10/10</td><td>-63.1</td><td>3.04</td><td>4.56</td><td>0.891 ± 0.036</td><td>0.0092</td><td>-0.77</td><td>0.66</td><td>12.93</td></tr>
+<tr><td><code>ninoai_q1_shot1</code></td><td>ep 1..10</td><td>0..360</td><td>10/10</td><td>-8.0</td><td>2.92</td><td>3.00</td><td>0.903 ± 0.036</td><td>0.0179</td><td>-1.00</td><td>0.86</td><td>8.87</td></tr>
+<tr><td><code>ninoai_q1_shot1</code></td><td>ep 11..20</td><td>400..760</td><td>10/10</td><td>-20.3</td><td>3.23</td><td>3.41</td><td>0.924 ± 0.029</td><td>0.0122</td><td>-1.62</td><td>1.57</td><td>11.93</td></tr>
+<tr><td><code>ninoai_q1_shot1</code></td><td>ep 21..30</td><td>800..1160</td><td>10/10</td><td>-65.0</td><td>3.68</td><td>4.45</td><td>0.876 ± 0.007</td><td>0.0150</td><td>-2.43</td><td>2.30</td><td>6.25</td></tr>
+<tr><td><code>ninoai_q1_shot1</code></td><td>ep 31..40</td><td>1200..1560</td><td>10/10</td><td>-36.7</td><td>3.10</td><td>4.04</td><td>0.914 ± 0.017</td><td>0.0275</td><td>-2.95</td><td>2.76</td><td>9.37</td></tr>
+</tbody></table>
+<h3>2.2 Chẩn đoán 3 vấn đề cốt lõi từ reward, loss, Q, <code>alpha_SAC</code> và hành động</h3>
+<ol>
+<li><strong>Lỗi sập policy thành hằng số (<code>shot3</code>, <code>rand_v2</code>, <code>rand_v3</code>) và cách <code>rand_v4</code> khắc phục:</strong></li>
+</ol>
+<ul>
+<li>Trong <code>rand_v2</code> và <code>rand_v3</code>, tham số mặc định <code>init_alpha = 1.0</code>, <code>target_entropy = -1.0</code> giữ nhiệt độ <code>alpha_SAC</code> ở mức cao (<code>0.51–0.92</code> sau <code>912–1,344</code> bước). Cùng lúc đó, hành động 1 chiều nối thẳng vào vector ẩn <code>64D</code> của critic bị loãng gradient, khiến actor sập về giá trị giữa dải hành động: trong đánh giá đóng băng <code>rand_v3</code>, <code>B4</code> xuất <strong><code>requested_alpha_mean = 0.8635 ± 0.0000</code></strong> trên mọi địa hình (biên độ bằng <code>0</code>!).</li>
+<li>Ở <code>rand_v4</code>, sau khi hạ <code>init_alpha = 0.05</code>, <code>target_entropy = -0.5</code> và thêm lớp <code>action_embed</code> (<code>1 -&gt; 16D</code>) vào <code>RecurrentTwinCritic</code>, <code>alpha_SAC</code> hạ nhanh về <code>0.0092</code>, <code>q_mean</code> phân hóa theo độ khó, và <code>requested_alpha</code> dao động thực chất theo địa hình (<code>std = 0.059</code> lúc train, <strong><code>std = 0.0634</code></strong> lúc frozen trên <code>[0.789, 0.987]</code>: chạy nhanh <code>0.973</code> trên <code>ramp_7cm</code> và tự hạ ga về <code>0.835–0.855</code> trên <code>S3</code> và <code>S1</code>).</li>
+</ul>
+<ol>
+<li><strong>Mâu thuẫn phân công tín dụng (credit assignment) giữa hành động SAC đề xuất và tốc độ được Governor/Supervisor duyệt:</strong></li>
+</ol>
+<ul>
+<li>Khi huấn luyện ở chế độ <code>B8</code> (<code>shot3</code>, <code>rand_v2</code>), <code>PredictiveReferenceGovernor</code> ghi đè đề xuất của SAC trên <strong><code>95%–99%</code> số bước</strong> (đẩy <code>speed_scale</code> lên <code>0.97–0.99</code>), trong khi critic của SAC lại cập nhật <code>Q(s_t, a_t^requested)</code> cho hành động đã bị từ chối! Điều này khiến mạng SAC trong <code>shot3</code> và <code>rand_v2</code> gần như không học được mối liên hệ thật giữa hành động của nó và phản hồi vật lý. Chuyển sang huấn luyện trực tiếp ở chế độ <code>B4</code> (<code>rand_v3</code>, <code>rand_v4</code>, <code>q1_shot1</code>) loại bỏ hoàn toàn độ lệch này (<code>governor_intervened_pct = 0%</code>).</li>
+</ul>
+<ol>
+<li><strong>Vì sao không chọn checkpoint chỉ dựa vào <code>ep_reward</code> khi huấn luyện:</strong></li>
+</ol>
+<ul>
+<li>Ở <code>rand_v4</code>, reward ở khối 3–4 giảm từ <code>-5.5</code> xuống <code>-68.6</code> không phải vì policy tệ đi, mà vì lịch học ngẫu nhiên (<code>curriculum</code>) tăng dần từ <code>easy</code> (ep 1–10) sang <code>hard</code> (ep 21–40) có nhiều dây cáp hơn làm tăng phạt <code>az_rms</code> bình phương. Quyết định về checkpoint <strong>bắt buộc</strong> dựa trên kết quả nhiệm vụ với <strong>policy đóng băng</strong> (Mục 3).</li>
+</ul>
+<hr/>
+<h2 class="section-break">3. So sánh các Lượt chạy Policy Đóng băng (<code>B0</code>, <code>B1</code>, <code>B4</code>, <code>B8</code>)</h2>
+<h3>3.1 Kiểm tra điều kiện công bằng (<code>benchmark-checklist</code>)</h3>
+<ul>
+<li><strong>Tính đồng nhất trong từng suite:</strong> Trong mỗi suite frozen (<code>fair_v1</code>, <code>fair_v2</code>, <code>rand_v2</code>, <code>rand_v3</code>, <code>rand_v4</code>), tất cả các arm chạy cùng <code>contract_sha256</code>, cùng file SDF/URDF, cùng điều kiện reset, cùng hàm chấm <code>compute_episode_metrics</code>, chế độ <code>deterministic=True</code>, và bộ đếm optimizer bất biến (<code>0</code> cập nhật khi eval).</li>
+<li><strong>Cách tính <code>CT RMSE</code> và <code>duration_s</code>:</strong> Mỗi lượt tính <code>truth_ct_rmse_cm</code> theo trọng số thời gian từng bước (<code>step_dts_s</code>) trên toàn bộ khung đo của lượt đó; bảng tổng hợp lấy <strong>trung bình cân bằng theo lượt</strong> (mỗi lượt trọng số bằng nhau, không cân bằng theo số frame). <code>Thời gian đạt (s)</code> chỉ tính trên các lượt <code>mission_pass == True</code> để tránh sai lệch từ các lượt trượt sớm (ví dụ <code>S4</code> trượt ở <code>3.7 s</code>). Các lượt trượt vẫn được giữ lại khi báo cáo <code>CT RMSE</code> và <code>Az RMS</code> toàn tập kèm chú thích rõ mẫu số.</li>
+<li><strong>Ba yếu tố gây nhiễu bắt buộc công bố:</strong></li>
+</ul>
+<ol>
+<li><strong>Tải CPU máy chủ (<code>load avg ≈ 18–20</code> từ 6 tiến trình Gazebo ngoài phạm vi) và mốc thời gian bản vá <code>gov-crn-dedup</code>:</strong> Làm <code>B8</code> (có rollout MC <code>5 × 32 × 4</code>) chạm trần <code>max_inference_ms = 250 ms</code> và kích hoạt <code>safety_hold &gt; 0</code> trên <code>5/21</code> lượt (<code>fair_v1</code>), <code>9/21</code> lượt (<code>fair_v2</code>), và <strong><code>12/27</code> lượt (<code>rand_v4</code>)</strong>, trong khi <code>B0</code> và <code>B4</code> có <code>0/27</code> lượt bị safety hold. Lưu ý mốc thời gian: bộ <code>rand_v4/quality_eval</code> (<code>07:45Z</code>) chạy <strong>trước</strong> bản vá khử trùng lặp CRN <code>gov-crn-dedup</code> (<code>08:19Z</code>), còn <code>rand_v4/export_report.json</code> (<code>20.26 ms</code> TB / <code>29.63 ms</code> max, <code>08:11Z</code>) đo sau tối ưu; toàn bộ 81 lượt <code>rand_v4</code> chưa được chạy lại hậu <code>gov-crn-dedup</code>.</li>
+<li><strong>Bất đối xứng <code>min_alpha_floor</code> ở <code>fair_v1</code>/<code>fair_v2</code>:</strong> <code>B4</code> dùng sàn <code>0.60</code>, trong khi <code>B8</code> (<code>conservative</code> preset) nâng sàn ứng viên lên <code>0.65</code>.</li>
+<li><strong>Cỡ mẫu nhỏ:</strong> Mỗi layout tĩnh chỉ có <code>n = 3</code> seed (<code>100, 101, 102</code>) và mỗi layout ngẫu nhiên chưa thấy chỉ có <code>n = 1</code> seed (<code>9001..9006</code>). Vì vậy mọi kết luận ở mức từng layout phải đọc bằng số đếm và khoảng <code>[min–max]</code>; kiểm định Wilcoxon chỉ mang tính định hướng khi gộp theo nhóm (<code>n = 6, 9, 12</code>).</li>
+</ol>
+<figure><img src="file:///home/tuanmac/ninorobot/runs/ninoai_gen1_eval_report_20261208/figures/fig1_stacked_outcomes_frozen.png" alt="Biểu đồ cột chồng tỷ lệ đạt trượt chưa xác định trên toàn bộ các bộ đánh giá policy đóng băng"/><figcaption>Biểu đồ cột chồng tỷ lệ đạt trượt chưa xác định trên toàn bộ các bộ đánh giá policy đóng băng</figcaption></figure>
+<h3>3.2 Tổng hợp kiểm định ghép cặp (<code>B4/B8 vs B0/B1</code>) trên cả 5 suite Gazebo (<code>[tính lại từ artifact]</code>)</h3>
+<table class="wide">
+<thead><tr><th>Suite frozen</th><th>Tập</th><th>So sánh</th><th>n cặp</th><th>Đạt (Ứng viên vs Nền)</th><th>CT RMSE (cm)</th><th>ΔCT (cm)</th><th>Thắng CT</th><th>Wilcoxon p (CT)</th><th>Az RMS (m/s²)</th><th>ΔAz (m/s²)</th><th>Thắng Az</th><th>Wilcoxon p (Az)</th></tr></thead><tbody>
+<tr><td><code>fair_v1</code></td><td>ID</td><td><strong>B4 vs B0</strong></td><td>9</td><td>9/9 vs 9/9</td><td>2.47 vs 3.98</td><td>-1.51</td><td>7/9</td><td>0.0391</td><td>2.61 vs 2.34</td><td>+0.27</td><td>4/9</td><td>0.7344</td></tr>
+<tr><td><code>fair_v1</code></td><td>ID</td><td><strong>B4 vs B1</strong></td><td>9</td><td>9/9 vs 8/9</td><td>2.47 vs 2.87</td><td>-0.40</td><td>6/9</td><td>0.3008</td><td>2.61 vs 2.53</td><td>+0.08</td><td>6/9</td><td>0.9102</td></tr>
+<tr><td><code>fair_v1</code></td><td>ID</td><td><strong>B8 vs B0</strong></td><td>9</td><td>7/9 vs 9/9</td><td>3.10 vs 3.98</td><td>-0.88</td><td>7/9</td><td>0.0742</td><td>2.75 vs 2.34</td><td>+0.41</td><td>6/9</td><td>0.9102</td></tr>
+<tr><td><code>fair_v1</code></td><td>ID</td><td><strong>B8 vs B1</strong></td><td>9</td><td>7/9 vs 8/9</td><td>3.10 vs 2.87</td><td>+0.23</td><td>5/9</td><td>0.8203</td><td>2.75 vs 2.53</td><td>+0.22</td><td>4/9</td><td>0.6523</td></tr>
+<tr><td><code>fair_v1</code></td><td>OOD</td><td><strong>B4 vs B0</strong></td><td>12</td><td>7/12 vs 6/12</td><td>7.01 vs 7.85</td><td>-0.83</td><td>6/12</td><td>0.6772</td><td>2.63 vs 3.39</td><td>-0.76</td><td>7/12</td><td>0.4238</td></tr>
+<tr><td><code>fair_v1</code></td><td>OOD</td><td><strong>B4 vs B1</strong></td><td>12</td><td>7/12 vs 5/12</td><td>7.01 vs 8.33</td><td>-1.31</td><td>8/12</td><td>0.1514</td><td>2.63 vs 2.36</td><td>+0.27</td><td>4/12</td><td>0.5186</td></tr>
+<tr><td><code>fair_v1</code></td><td>OOD</td><td><strong>B8 vs B0</strong></td><td>12</td><td>7/12 vs 6/12</td><td>7.31 vs 7.85</td><td>-0.53</td><td>6/12</td><td>0.7334</td><td>2.98 vs 3.39</td><td>-0.41</td><td>5/12</td><td>0.7910</td></tr>
+<tr><td><code>fair_v1</code></td><td>OOD</td><td><strong>B8 vs B1</strong></td><td>12</td><td>7/12 vs 5/12</td><td>7.31 vs 8.33</td><td>-1.02</td><td>8/12</td><td>0.2334</td><td>2.98 vs 2.36</td><td>+0.62</td><td>5/12</td><td>0.5693</td></tr>
+<tr><td><code>fair_v2</code></td><td>ID</td><td><strong>B4 vs B0</strong></td><td>9</td><td>9/9 vs 9/9</td><td>2.66 vs 3.71</td><td>-1.05</td><td>7/9</td><td>0.0977</td><td>2.93 vs 3.82</td><td>-0.90</td><td>6/9</td><td>0.3594</td></tr>
+<tr><td><code>fair_v2</code></td><td>ID</td><td><strong>B4 vs B1</strong></td><td>9</td><td>9/9 vs 8/9</td><td>2.66 vs 2.54</td><td>+0.11</td><td>5/9</td><td>0.9102</td><td>2.93 vs 1.88</td><td>+1.04</td><td>2/9</td><td>0.1289</td></tr>
+<tr><td><code>fair_v2</code></td><td>ID</td><td><strong>B8 vs B0</strong></td><td>9</td><td>9/9 vs 9/9</td><td>3.41 vs 3.71</td><td>-0.30</td><td>5/9</td><td>0.6523</td><td>2.98 vs 3.82</td><td>-0.85</td><td>6/9</td><td>0.3008</td></tr>
+<tr><td><code>fair_v2</code></td><td>ID</td><td><strong>B8 vs B1</strong></td><td>9</td><td>9/9 vs 8/9</td><td>3.41 vs 2.54</td><td>+0.87</td><td>4/9</td><td>0.1641</td><td>2.98 vs 1.88</td><td>+1.09</td><td>1/9</td><td>0.0117</td></tr>
+<tr><td><code>fair_v2</code></td><td>OOD</td><td><strong>B4 vs B0</strong></td><td>12</td><td>6/12 vs 8/12</td><td>7.94 vs 7.25</td><td>+0.69</td><td>4/12</td><td>0.3804</td><td>2.59 vs 4.45</td><td>-1.86</td><td>10/12</td><td>0.0122</td></tr>
+<tr><td><code>fair_v2</code></td><td>OOD</td><td><strong>B4 vs B1</strong></td><td>12</td><td>6/12 vs 7/12</td><td>7.94 vs 7.88</td><td>+0.06</td><td>6/12</td><td>1.0000</td><td>2.59 vs 3.95</td><td>-1.36</td><td>8/12</td><td>0.1763</td></tr>
+<tr><td><code>fair_v2</code></td><td>OOD</td><td><strong>B8 vs B0</strong></td><td>12</td><td>5/12 vs 8/12</td><td>6.81 vs 7.25</td><td>-0.44</td><td>4/12</td><td>0.6772</td><td>3.07 vs 4.45</td><td>-1.38</td><td>9/12</td><td>0.0640</td></tr>
+<tr><td><code>fair_v2</code></td><td>OOD</td><td><strong>B8 vs B1</strong></td><td>12</td><td>5/12 vs 7/12</td><td>6.81 vs 7.88</td><td>-1.06</td><td>6/12</td><td>0.6772</td><td>3.07 vs 3.95</td><td>-0.87</td><td>6/12</td><td>0.4697</td></tr>
+<tr><td><code>rand_v2</code></td><td>ID</td><td><strong>B4 vs B0</strong></td><td>9</td><td>9/9 vs 8/9</td><td>2.53 vs 3.61</td><td>-1.07</td><td>7/9</td><td>0.1289</td><td>3.02 vs 3.69</td><td>-0.67</td><td>6/9</td><td>0.6523</td></tr>
+<tr><td><code>rand_v2</code></td><td>ID</td><td><strong>B8 vs B0</strong></td><td>9</td><td>9/9 vs 8/9</td><td>3.60 vs 3.61</td><td>-0.00</td><td>4/9</td><td>1.0000</td><td>2.56 vs 3.69</td><td>-1.14</td><td>7/9</td><td>0.1641</td></tr>
+<tr><td><code>rand_v2</code></td><td>Rand</td><td><strong>B4 vs B0</strong></td><td>6</td><td>4/6 vs 4/6</td><td>8.46 vs 8.00</td><td>+0.46</td><td>4/6</td><td>1.0000</td><td>2.50 vs 4.76</td><td>-2.26</td><td>4/6</td><td>0.1562</td></tr>
+<tr><td><code>rand_v2</code></td><td>Rand</td><td><strong>B8 vs B0</strong></td><td>6</td><td>4/6 vs 4/6</td><td>9.41 vs 8.00</td><td>+1.41</td><td>2/6</td><td>0.5625</td><td>3.41 vs 4.76</td><td>-1.34</td><td>5/6</td><td>0.3125</td></tr>
+<tr><td><code>rand_v2</code></td><td>OOD</td><td><strong>B4 vs B0</strong></td><td>12</td><td>5/12 vs 6/12</td><td>4.89 vs 7.15</td><td>-2.26</td><td>9/12</td><td>0.1514</td><td>3.22 vs 4.42</td><td>-1.20</td><td>7/12</td><td>0.2036</td></tr>
+<tr><td><code>rand_v2</code></td><td>OOD</td><td><strong>B8 vs B0</strong></td><td>12</td><td>4/12 vs 6/12</td><td>8.44 vs 7.15</td><td>+1.29</td><td>3/12</td><td>0.0342</td><td>3.49 vs 4.42</td><td>-0.93</td><td>7/12</td><td>0.3013</td></tr>
+<tr><td><code>rand_v3</code></td><td>ID</td><td><strong>B4 vs B0</strong></td><td>9</td><td>9/9 vs 8/9</td><td>2.52 vs 3.75</td><td>-1.23</td><td>6/9</td><td>0.1641</td><td>2.88 vs 3.40</td><td>-0.52</td><td>6/9</td><td>0.4258</td></tr>
+<tr><td><code>rand_v3</code></td><td>ID</td><td><strong>B8 vs B0</strong></td><td>9</td><td>9/9 vs 8/9</td><td>2.38 vs 3.75</td><td>-1.36</td><td>9/9</td><td>0.0039</td><td>4.01 vs 3.40</td><td>+0.61</td><td>5/9</td><td>0.8203</td></tr>
+<tr><td><code>rand_v3</code></td><td>Rand</td><td><strong>B4 vs B0</strong></td><td>6</td><td>6/6 vs 6/6</td><td>4.58 vs 5.18</td><td>-0.60</td><td>3/6</td><td>0.4375</td><td>4.56 vs 3.37</td><td>+1.19</td><td>2/6</td><td>0.5625</td></tr>
+<tr><td><code>rand_v3</code></td><td>Rand</td><td><strong>B8 vs B0</strong></td><td>6</td><td>6/6 vs 6/6</td><td>4.70 vs 5.18</td><td>-0.48</td><td>5/6</td><td>0.1562</td><td>3.07 vs 3.37</td><td>-0.30</td><td>4/6</td><td>0.8438</td></tr>
+<tr><td><code>rand_v3</code></td><td>OOD</td><td><strong>B4 vs B0</strong></td><td>12</td><td>7/12 vs 6/12</td><td>7.00 vs 7.23</td><td>-0.22</td><td>6/12</td><td>1.0000</td><td>3.47 vs 3.75</td><td>-0.28</td><td>5/12</td><td>1.0000</td></tr>
+<tr><td><code>rand_v3</code></td><td>OOD</td><td><strong>B8 vs B0</strong></td><td>12</td><td>6/12 vs 6/12</td><td>5.17 vs 7.23</td><td>-2.06</td><td>8/12</td><td>0.2661</td><td>3.50 vs 3.75</td><td>-0.24</td><td>5/12</td><td>0.8501</td></tr>
+<tr><td><code>rand_v4</code></td><td>ID</td><td><strong>B4 vs B0</strong></td><td>9</td><td>9/9 vs 9/9</td><td>2.33 vs 2.87</td><td>-0.53</td><td>5/9</td><td>0.2500</td><td>3.30 vs 2.85</td><td>+0.45</td><td>4/9</td><td>0.3594</td></tr>
+<tr><td><code>rand_v4</code></td><td>ID</td><td><strong>B8 vs B0</strong></td><td>9</td><td>9/9 vs 9/9</td><td>2.90 vs 2.87</td><td>+0.04</td><td>4/9</td><td>0.6523</td><td>3.38 vs 2.85</td><td>+0.53</td><td>2/9</td><td>0.2500</td></tr>
+<tr><td><code>rand_v4</code></td><td>Rand</td><td><strong>B4 vs B0</strong></td><td>6</td><td>6/6 vs 6/6</td><td>3.71 vs 4.78</td><td>-1.06</td><td>6/6</td><td>0.0312</td><td>4.98 vs 4.33</td><td>+0.65</td><td>3/6</td><td>0.6875</td></tr>
+<tr><td><code>rand_v4</code></td><td>Rand</td><td><strong>B8 vs B0</strong></td><td>6</td><td>6/6 vs 6/6</td><td>4.34 vs 4.78</td><td>-0.43</td><td>4/6</td><td>0.3125</td><td>4.11 vs 4.33</td><td>-0.23</td><td>2/6</td><td>0.6875</td></tr>
+<tr><td><code>rand_v4</code></td><td>OOD</td><td><strong>B4 vs B0</strong></td><td>12</td><td>5/12 vs 9/12</td><td>7.05 vs 6.61</td><td>+0.44</td><td>2/12</td><td>0.1514</td><td>3.51 vs 3.61</td><td>-0.09</td><td>6/12</td><td>0.9097</td></tr>
+<tr><td><code>rand_v4</code></td><td>OOD</td><td><strong>B8 vs B0</strong></td><td>12</td><td>7/12 vs 9/12</td><td>7.77 vs 6.61</td><td>+1.16</td><td>3/12</td><td>0.0640</td><td>4.77 vs 3.61</td><td>+1.16</td><td>4/12</td><td>0.1294</td></tr>
+</tbody></table>
+<figure><img src="file:///home/tuanmac/ninorobot/runs/ninoai_gen1_eval_report_20261208/figures/fig3_frozen_ct_az_pareto.png" alt="So sánh định lượng CT RMSE và Az RMS theo từng lượt trên hai bộ đánh giá chính"/><figcaption>So sánh định lượng CT RMSE và Az RMS theo từng lượt trên hai bộ đánh giá chính</figcaption></figure>
+<h3>3.3 Bảng chi tiết theo từng layout — <code>ninoai_fair_benchmark_v2</code> (<code>B0/B1/B4/B8</code>, <code>n = 84</code>, <code>contract 9b358a9bf5eb</code>)</h3>
+<table class="wide">
+<thead><tr><th>Tập</th><th>Layout</th><th>Arm</th><th>Đạt / Trượt / Chưa XĐ (n)</th><th>CT RMSE (cm) TB [min–max]</th><th>CT Max (cm) TB</th><th>Az RMS (m/s²) TB [min–max]</th><th>Thời gian đạt (s)</th><th>α đề xuất / Speed scale</th><th>Gov %</th><th>Hold %</th></tr></thead><tbody>
+<tr><td>ID</td><td><code>long_hall</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>6.94 [5.84–7.56]</td><td>16.60</td><td>8.02 [5.85–9.47]</td><td>21.1 [20.8–21.7]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>long_hall</code></td><td><strong>B1</strong></td><td>3 / 0 / 0 (3)</td><td>4.58 [2.98–7.05]</td><td>10.88</td><td>4.29 [2.72–6.38]</td><td>23.8 [23.1–24.2]</td><td>0.826 / 0.825</td><td>71.4%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>long_hall</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>4.81 [4.49–5.09]</td><td>12.22</td><td>4.97 [4.04–6.08]</td><td>25.2 [24.3–26.8]</td><td>0.782 / 0.782</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>long_hall</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>5.55 [4.30–6.97]</td><td>13.44</td><td>5.51 [4.56–6.04]</td><td>22.1 [21.7–22.4]</td><td>0.863 / 0.865</td><td>92.7%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>pothole_2cm</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>3.52 [3.17–3.91]</td><td>8.03</td><td>1.45 [0.97–1.77]</td><td>16.3 [16.3–16.4]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>pothole_2cm</code></td><td><strong>B1</strong></td><td>2 / 1 / 0 (3)</td><td>1.24 [0.00–2.26]</td><td>3.10</td><td>0.83 [0.01–1.74]</td><td>18.9 [18.8–19.0]</td><td>0.579 / 0.578</td><td>54.8%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>pothole_2cm</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>1.49 [1.28–1.75]</td><td>3.88</td><td>1.12 [0.88–1.37]</td><td>19.5 [19.0–19.7]</td><td>0.801 / 0.801</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>pothole_2cm</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>3.50 [3.30–3.68]</td><td>8.72</td><td>1.83 [0.88–2.81]</td><td>16.6 [16.3–17.1]</td><td>0.934 / 0.926</td><td>90.9%</td><td>0.6%</td></tr>
+<tr><td>ID</td><td><code>ramp_7cm</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>0.67 [0.22–1.52]</td><td>1.86</td><td>2.01 [1.07–3.84]</td><td>16.4 [16.4–16.4]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>ramp_7cm</code></td><td><strong>B1</strong></td><td>3 / 0 / 0 (3)</td><td>1.81 [1.59–2.10]</td><td>4.10</td><td>0.53 [0.47–0.62]</td><td>18.2 [17.7–18.6]</td><td>0.872 / 0.872</td><td>58.6%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>ramp_7cm</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>1.67 [1.39–2.09]</td><td>4.06</td><td>2.69 [2.43–3.14]</td><td>20.0 [19.7–20.4]</td><td>0.799 / 0.799</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>ramp_7cm</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>1.19 [0.91–1.46]</td><td>2.69</td><td>1.60 [0.80–3.00]</td><td>16.5 [16.2–16.9]</td><td>0.938 / 0.932</td><td>92.7%</td><td>0.4%</td></tr>
+<tr><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td><strong>B0</strong></td><td>2 / 1 / 0 (3)</td><td>9.44 [7.11–13.37]</td><td>24.49</td><td>6.34 [4.43–7.38]</td><td>21.8 [21.7–21.8]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td><strong>B1</strong></td><td>3 / 0 / 0 (3)</td><td>6.23 [5.61–6.86]</td><td>17.00</td><td>5.87 [4.13–8.28]</td><td>23.1 [22.4–24.2]</td><td>0.880 / 0.879</td><td>52.2%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>4.92 [4.68–5.30]</td><td>12.02</td><td>3.99 [3.45–4.62]</td><td>25.4 [23.9–26.8]</td><td>0.780 / 0.780</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td><strong>B8</strong></td><td>2 / 1 / 0 (3)</td><td>7.12 [6.82–7.35]</td><td>22.76</td><td>4.56 [3.01–6.58]</td><td>23.2 [23.2–23.3]</td><td>0.840 / 0.838</td><td>92.5%</td><td>0.2%</td></tr>
+<tr><td>OOD</td><td><code>S2_slippery_ramp</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>0.91 [0.77–1.06]</td><td>2.01</td><td>1.60 [0.79–2.07]</td><td>16.4 [16.4–16.5]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S2_slippery_ramp</code></td><td><strong>B1</strong></td><td>3 / 0 / 0 (3)</td><td>1.76 [0.73–2.40]</td><td>4.40</td><td>0.84 [0.48–1.54]</td><td>18.7 [18.1–19.2]</td><td>0.866 / 0.866</td><td>60.3%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S2_slippery_ramp</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>1.81 [0.76–2.44]</td><td>4.63</td><td>1.45 [0.49–2.27]</td><td>20.3 [19.9–21.2]</td><td>0.799 / 0.799</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S2_slippery_ramp</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>0.86 [0.50–1.09]</td><td>1.93</td><td>1.32 [1.02–1.88]</td><td>16.6 [16.4–16.8]</td><td>0.935 / 0.936</td><td>91.4%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>6.72 [6.15–7.24]</td><td>14.50</td><td>7.76 [6.71–8.46]</td><td>21.5 [20.6–22.2]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td><strong>B1</strong></td><td>1 / 2 / 0 (3)</td><td>8.39 [6.33–12.18]</td><td>28.78</td><td>8.38 [7.78–9.24]</td><td>22.0 [22.0–22.0]</td><td>0.884 / 0.883</td><td>48.7%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td><strong>B4</strong></td><td>0 / 3 / 0 (3)</td><td>10.35 [9.93–10.98]</td><td>36.25</td><td>4.24 [2.48–7.52]</td><td>—</td><td>0.772 / 0.772</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td><strong>B8</strong></td><td>0 / 3 / 0 (3)</td><td>9.06 [7.34–11.35]</td><td>35.31</td><td>5.71 [1.46–9.54]</td><td>—</td><td>0.846 / 0.843</td><td>93.3%</td><td>0.2%</td></tr>
+<tr><td>OOD</td><td><code>S4_combined_extreme</code></td><td><strong>B0</strong></td><td>0 / 3 / 0 (3)</td><td>11.94 [11.49–12.21]</td><td>36.45</td><td>2.11 [0.93–2.76]</td><td>—</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S4_combined_extreme</code></td><td><strong>B1</strong></td><td>0 / 3 / 0 (3)</td><td>15.12 [14.35–15.97]</td><td>36.34</td><td>0.70 [0.33–1.22]</td><td>—</td><td>0.809 / 0.806</td><td>77.4%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S4_combined_extreme</code></td><td><strong>B4</strong></td><td>0 / 3 / 0 (3)</td><td>14.68 [13.01–17.66]</td><td>36.30</td><td>0.67 [0.61–0.80]</td><td>—</td><td>0.764 / 0.763</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S4_combined_extreme</code></td><td><strong>B8</strong></td><td>0 / 3 / 0 (3)</td><td>10.20 [2.90–14.44]</td><td>26.57</td><td>0.70 [0.32–1.15]</td><td>—</td><td>0.869 / 0.845</td><td>89.8%</td><td>1.1%</td></tr>
+</tbody></table>
+<h3>3.4 Bảng chi tiết theo từng layout — <code>ninoai_randomized_v4/quality_eval</code> (<code>B0/B4/B8</code>, <code>n = 81</code>, <code>contract e4c13f653039</code>)</h3>
+<table class="wide">
+<thead><tr><th>Tập</th><th>Layout</th><th>Arm</th><th>Đạt / Trượt / Chưa XĐ (n)</th><th>CT RMSE (cm) TB [min–max]</th><th>CT Max (cm) TB</th><th>Az RMS (m/s²) TB [min–max]</th><th>Thời gian đạt (s)</th><th>α đề xuất / Speed scale</th><th>Gov %</th><th>Hold %</th></tr></thead><tbody>
+<tr><td>ID</td><td><code>long_hall</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>5.79 [4.94–6.75]</td><td>13.86</td><td>5.72 [4.77–6.73]</td><td>21.1 [20.8–21.5]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>long_hall</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>4.08 [3.72–4.69]</td><td>9.41</td><td>6.01 [4.20–7.86]</td><td>22.9 [22.6–23.2]</td><td>0.867 / 0.867</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>long_hall</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>5.15 [4.92–5.51]</td><td>12.87</td><td>5.54 [4.72–6.91]</td><td>20.6 [20.3–21.1]</td><td>0.977 / 0.969</td><td>96.0%</td><td>0.5%</td></tr>
+<tr><td>ID</td><td><code>pothole_2cm</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>2.39 [2.02–2.94]</td><td>5.85</td><td>1.45 [1.31–1.52]</td><td>16.3 [16.2–16.3]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>pothole_2cm</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>2.51 [2.28–2.66]</td><td>5.63</td><td>1.07 [0.89–1.17]</td><td>16.1 [15.7–16.4]</td><td>0.977 / 0.978</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>pothole_2cm</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>2.78 [2.47–3.01]</td><td>6.24</td><td>1.61 [1.26–2.00]</td><td>16.1 [15.8–16.4]</td><td>0.990 / 0.975</td><td>96.5%</td><td>0.8%</td></tr>
+<tr><td>ID</td><td><code>ramp_7cm</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>0.42 [0.17–0.60]</td><td>0.82</td><td>1.37 [0.71–2.54]</td><td>16.5 [16.4–16.6]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>ramp_7cm</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>0.41 [0.23–0.76]</td><td>0.77</td><td>2.82 [1.68–3.71]</td><td>16.4 [15.7–17.7]</td><td>0.973 / 0.974</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>ID</td><td><code>ramp_7cm</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>0.78 [0.58–1.00]</td><td>1.92</td><td>2.99 [0.89–4.92]</td><td>16.4 [15.9–16.9]</td><td>0.984 / 0.975</td><td>96.3%</td><td>0.6%</td></tr>
+<tr><td>Rand</td><td><code>rand_cables_hard_s9006</code></td><td><strong>B0</strong></td><td>1 / 0 / 0 (1)</td><td>7.13 [7.13–7.13]</td><td>17.72</td><td>4.96 [4.96–4.96]</td><td>30.5 [30.5–30.5]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_cables_hard_s9006</code></td><td><strong>B4</strong></td><td>1 / 0 / 0 (1)</td><td>5.25 [5.25–5.25]</td><td>13.74</td><td>7.86 [7.86–7.86]</td><td>33.6 [33.6–33.6]</td><td>0.880 / 0.880</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_cables_hard_s9006</code></td><td><strong>B8</strong></td><td>1 / 0 / 0 (1)</td><td>6.95 [6.95–6.95]</td><td>15.42</td><td>6.21 [6.21–6.21]</td><td>30.3 [30.3–30.3]</td><td>0.985 / 0.972</td><td>96.7%</td><td>0.7%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_easy_s9001</code></td><td><strong>B0</strong></td><td>1 / 0 / 0 (1)</td><td>4.06 [4.06–4.06]</td><td>9.58</td><td>6.78 [6.78–6.78]</td><td>17.6 [17.6–17.6]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_easy_s9001</code></td><td><strong>B4</strong></td><td>1 / 0 / 0 (1)</td><td>3.62 [3.62–3.62]</td><td>8.68</td><td>4.78 [4.78–4.78]</td><td>18.5 [18.5–18.5]</td><td>0.932 / 0.933</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_easy_s9001</code></td><td><strong>B8</strong></td><td>1 / 0 / 0 (1)</td><td>2.99 [2.99–2.99]</td><td>7.98</td><td>2.92 [2.92–2.92]</td><td>17.8 [17.8–17.8]</td><td>0.982 / 0.970</td><td>96.6%</td><td>0.6%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_hard_s9004</code></td><td><strong>B0</strong></td><td>1 / 0 / 0 (1)</td><td>4.61 [4.61–4.61]</td><td>9.70</td><td>3.26 [3.26–3.26]</td><td>18.3 [18.3–18.3]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_hard_s9004</code></td><td><strong>B4</strong></td><td>1 / 0 / 0 (1)</td><td>2.89 [2.89–2.89]</td><td>7.34</td><td>4.36 [4.36–4.36]</td><td>19.7 [19.7–19.7]</td><td>0.908 / 0.909</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_hard_s9004</code></td><td><strong>B8</strong></td><td>1 / 0 / 0 (1)</td><td>3.42 [3.42–3.42]</td><td>7.66</td><td>2.98 [2.98–2.98]</td><td>18.0 [18.0–18.0]</td><td>0.985 / 0.987</td><td>96.7%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_hard_s9005</code></td><td><strong>B0</strong></td><td>1 / 0 / 0 (1)</td><td>3.81 [3.81–3.81]</td><td>9.57</td><td>3.81 [3.81–3.81]</td><td>21.6 [21.6–21.6]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_hard_s9005</code></td><td><strong>B4</strong></td><td>1 / 0 / 0 (1)</td><td>3.58 [3.58–3.58]</td><td>9.52</td><td>3.12 [3.12–3.12]</td><td>23.0 [23.0–23.0]</td><td>0.921 / 0.922</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_hard_s9005</code></td><td><strong>B8</strong></td><td>1 / 0 / 0 (1)</td><td>4.53 [4.53–4.53]</td><td>13.23</td><td>4.20 [4.20–4.20]</td><td>21.8 [21.8–21.8]</td><td>0.987 / 0.979</td><td>97.2%</td><td>0.5%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_medium_s9002</code></td><td><strong>B0</strong></td><td>1 / 0 / 0 (1)</td><td>3.91 [3.91–3.91]</td><td>7.94</td><td>3.89 [3.89–3.89]</td><td>19.8 [19.8–19.8]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_medium_s9002</code></td><td><strong>B4</strong></td><td>1 / 0 / 0 (1)</td><td>3.53 [3.53–3.53]</td><td>7.79</td><td>8.49 [8.49–8.49]</td><td>20.6 [20.6–20.6]</td><td>0.904 / 0.904</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_medium_s9002</code></td><td><strong>B8</strong></td><td>1 / 0 / 0 (1)</td><td>4.20 [4.20–4.20]</td><td>10.16</td><td>4.84 [4.84–4.84]</td><td>19.8 [19.8–19.8]</td><td>0.977 / 0.979</td><td>96.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_medium_s9003</code></td><td><strong>B0</strong></td><td>1 / 0 / 0 (1)</td><td>5.13 [5.13–5.13]</td><td>13.70</td><td>3.31 [3.31–3.31]</td><td>19.2 [19.2–19.2]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_medium_s9003</code></td><td><strong>B4</strong></td><td>1 / 0 / 0 (1)</td><td>3.42 [3.42–3.42]</td><td>10.56</td><td>1.28 [1.28–1.28]</td><td>19.2 [19.2–19.2]</td><td>0.936 / 0.937</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>Rand</td><td><code>rand_mixed_medium_s9003</code></td><td><strong>B8</strong></td><td>1 / 0 / 0 (1)</td><td>3.97 [3.97–3.97]</td><td>9.91</td><td>3.50 [3.50–3.50]</td><td>19.2 [19.2–19.2]</td><td>0.986 / 0.988</td><td>95.8%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>6.85 [6.47–7.60]</td><td>15.25</td><td>5.73 [5.16–6.45]</td><td>21.6 [21.4–21.8]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td><strong>B4</strong></td><td>1 / 2 / 0 (3)</td><td>8.97 [4.19–12.18]</td><td>27.70</td><td>3.95 [1.57–6.01]</td><td>23.4 [23.4–23.4]</td><td>0.855 / 0.855</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td><strong>B8</strong></td><td>2 / 1 / 0 (3)</td><td>7.30 [4.28–10.69]</td><td>21.48</td><td>5.27 [1.74–8.38]</td><td>21.1 [20.8–21.5]</td><td>0.966 / 0.955</td><td>95.3%</td><td>1.0%</td></tr>
+<tr><td>OOD</td><td><code>S2_slippery_ramp</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>0.51 [0.25–0.89]</td><td>1.30</td><td>0.91 [0.78–1.14]</td><td>16.3 [15.9–16.5]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S2_slippery_ramp</code></td><td><strong>B4</strong></td><td>3 / 0 / 0 (3)</td><td>0.97 [0.69–1.38]</td><td>2.52</td><td>1.09 [0.66–1.87]</td><td>16.3 [15.8–16.6]</td><td>0.975 / 0.976</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S2_slippery_ramp</code></td><td><strong>B8</strong></td><td>3 / 0 / 0 (3)</td><td>0.61 [0.44–0.78]</td><td>1.16</td><td>4.62 [3.19–5.63]</td><td>16.0 [16.0–16.1]</td><td>0.986 / 0.987</td><td>96.5%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td><strong>B0</strong></td><td>3 / 0 / 0 (3)</td><td>6.37 [5.85–7.37]</td><td>13.03</td><td>7.04 [6.42–7.93]</td><td>21.2 [21.1–21.2]</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td><strong>B4</strong></td><td>1 / 2 / 0 (3)</td><td>8.48 [6.11–10.73]</td><td>29.27</td><td>5.85 [2.80–7.63]</td><td>23.8 [23.8–23.8]</td><td>0.835 / 0.835</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td><strong>B8</strong></td><td>2 / 1 / 0 (3)</td><td>8.77 [6.95–11.28]</td><td>23.01</td><td>8.07 [6.89–9.58]</td><td>21.4 [20.9–21.9]</td><td>0.963 / 0.955</td><td>98.1%</td><td>0.5%</td></tr>
+<tr><td>OOD</td><td><code>S4_combined_extreme</code></td><td><strong>B0</strong></td><td>0 / 3 / 0 (3)</td><td>12.72 [12.24–13.04]</td><td>35.85</td><td>0.74 [0.71–0.77]</td><td>—</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S4_combined_extreme</code></td><td><strong>B4</strong></td><td>0 / 3 / 0 (3)</td><td>9.78 [0.41–14.51]</td><td>25.00</td><td>3.16 [2.24–3.74]</td><td>—</td><td>0.856 / 0.856</td><td>0.0%</td><td>0.0%</td></tr>
+<tr><td>OOD</td><td><code>S4_combined_extreme</code></td><td><strong>B8</strong></td><td>0 / 3 / 0 (3)</td><td>14.40 [13.98–15.19]</td><td>35.64</td><td>1.09 [0.59–1.87]</td><td>—</td><td>0.891 / 0.892</td><td>99.1%</td><td>0.0%</td></tr>
+</tbody></table>
+<figure><img src="file:///home/tuanmac/ninorobot/runs/ninoai_gen1_eval_report_20261208/figures/fig4_action_gov_safety_diagnostics.png" alt="Chẩn đoán hành động yêu cầu, tốc độ chấp nhận, tỷ lệ can thiệp governor và safety hold"/><figcaption>Chẩn đoán hành động yêu cầu, tốc độ chấp nhận, tỷ lệ can thiệp governor và safety hold</figcaption></figure>
+<h3>3.5 Sổ cái các lượt trượt và lượt dính Safety Hold quan trọng (<code>[tính lại từ artifact]</code>)</h3>
+<p><strong>A. Trong <code>ninoai_fair_benchmark_v2</code> (<code>n = 84</code> lượt, liệt kê mọi lượt trượt hoặc có <code>safety_hold &gt; 0</code>):</strong></p>
+<table class="wide">
+<thead><tr><th>Arm</th><th>Tập</th><th>Layout</th><th>Seed</th><th>Outcome</th><th>Pass</th><th>Quãng đường (m)</th><th>CT RMSE (cm)</th><th>CT Max (cm)</th><th>Az RMS (m/s²)</th><th>Thời gian (s)</th><th>α / Speed scale</th><th>Gov %</th><th>Hold %</th><th>Nhận định lỗi</th></tr></thead><tbody>
+<tr><td><strong>B0</strong></td><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>7.83</td><td>13.37</td><td>38.13</td><td>7.22</td><td>16.1</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B0</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>12.21</td><td>38.08</td><td>0.93</td><td>3.7</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B0</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>0.89</td><td>11.49</td><td>35.12</td><td>2.65</td><td>3.5</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B0</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>12.12</td><td>36.14</td><td>2.76</td><td>3.7</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B1</strong></td><td>ID</td><td><code>pothole_2cm</code></td><td>102</td><td><code>TIME_LIMIT</code></td><td>Trượt</td><td>-0.00</td><td>0.00</td><td>0.00</td><td>0.01</td><td>45.0</td><td>0.029 / 0.027</td><td>1.6%</td><td>0.0%</td><td>Hết hạn 45s (mất đà/giữ phanh)</td></tr>
+<tr><td><strong>B1</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>101</td><td><code>SUCCEEDED</code></td><td>Trượt</td><td>10.77</td><td>12.18</td><td>31.82</td><td>7.78</td><td>23.5</td><td>0.922 / 0.921</td><td>32.3%</td><td>0.0%</td><td>Tới đích nhưng lệch &gt;20cm (31.8cm)</td></tr>
+<tr><td><strong>B1</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>9.26</td><td>6.66</td><td>38.30</td><td>8.12</td><td>22.1</td><td>0.829 / 0.828</td><td>71.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B1</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>0.71</td><td>14.35</td><td>36.68</td><td>0.53</td><td>5.8</td><td>0.799 / 0.796</td><td>81.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B1</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>0.70</td><td>15.04</td><td>36.08</td><td>0.33</td><td>6.0</td><td>0.811 / 0.808</td><td>76.7%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B1</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>0.71</td><td>15.97</td><td>36.26</td><td>1.22</td><td>5.1</td><td>0.818 / 0.814</td><td>74.5%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>3.28</td><td>10.98</td><td>36.86</td><td>2.73</td><td>9.0</td><td>0.770 / 0.770</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>3.29</td><td>10.16</td><td>36.51</td><td>2.48</td><td>8.9</td><td>0.774 / 0.774</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>3.28</td><td>9.93</td><td>35.36</td><td>7.52</td><td>8.9</td><td>0.773 / 0.772</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>0.70</td><td>17.66</td><td>35.63</td><td>0.61</td><td>5.4</td><td>0.763 / 0.762</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>0.91</td><td>13.36</td><td>37.51</td><td>0.62</td><td>4.2</td><td>0.764 / 0.763</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>0.89</td><td>13.01</td><td>35.75</td><td>0.80</td><td>4.3</td><td>0.765 / 0.764</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>ramp_7cm</code></td><td>100</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.76</td><td>1.46</td><td>2.98</td><td>0.99</td><td>16.3</td><td>0.945 / 0.939</td><td>90.8%</td><td>0.6%</td><td>Safety hold 0.6% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>ramp_7cm</code></td><td>102</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.77</td><td>0.91</td><td>2.35</td><td>3.00</td><td>16.9</td><td>0.924 / 0.912</td><td>94.1%</td><td>0.6%</td><td>Safety hold 0.6% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>pothole_2cm</code></td><td>100</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.77</td><td>3.51</td><td>9.03</td><td>2.81</td><td>16.5</td><td>0.946 / 0.941</td><td>93.3%</td><td>0.6%</td><td>Safety hold 0.6% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>pothole_2cm</code></td><td>102</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.76</td><td>3.68</td><td>8.00</td><td>0.88</td><td>17.1</td><td>0.916 / 0.896</td><td>92.4%</td><td>1.2%</td><td>Safety hold 1.2% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>7.55</td><td>7.35</td><td>37.26</td><td>4.10</td><td>18.3</td><td>0.842 / 0.831</td><td>91.3%</td><td>0.5%</td><td>Vượt biên hành lang 35cm (corridor_departure); Safety hold 0.5% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>9.22</td><td>7.34</td><td>35.36</td><td>9.54</td><td>21.5</td><td>0.828 / 0.824</td><td>94.9%</td><td>0.5%</td><td>Vượt biên hành lang 35cm (corridor_departure); Safety hold 0.5% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>7.93</td><td>8.49</td><td>35.43</td><td>6.13</td><td>38.1</td><td>0.874 / 0.867</td><td>89.8%</td><td>0.3%</td><td>Vượt biên hành lang 35cm (corridor_departure); Safety hold 0.3% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>2.09</td><td>11.35</td><td>35.14</td><td>1.46</td><td>6.3</td><td>0.836 / 0.839</td><td>95.2%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>0.91</td><td>14.44</td><td>37.28</td><td>0.63</td><td>3.4</td><td>0.860 / 0.859</td><td>91.2%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>13.26</td><td>36.82</td><td>1.15</td><td>3.6</td><td>0.871 / 0.810</td><td>86.1%</td><td>2.8%</td><td>Vượt biên hành lang 35cm (corridor_departure); Safety hold 2.8% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>102</td><td><code>TIME_LIMIT</code></td><td>Trượt</td><td>1.02</td><td>2.90</td><td>5.62</td><td>0.32</td><td>45.0</td><td>0.875 / 0.866</td><td>92.0%</td><td>0.4%</td><td>Hết hạn 45s (mất đà/giữ phanh); Safety hold 0.4% bước</td></tr>
+</tbody></table>
+<p><strong>B. Trong <code>ninoai_randomized_v4/quality_eval</code> (<code>n = 81</code> lượt, liệt kê mọi lượt trượt hoặc có <code>safety_hold &gt; 0</code>):</strong></p>
+<table class="wide">
+<thead><tr><th>Arm</th><th>Tập</th><th>Layout</th><th>Seed</th><th>Outcome</th><th>Pass</th><th>Quãng đường (m)</th><th>CT RMSE (cm)</th><th>CT Max (cm)</th><th>Az RMS (m/s²)</th><th>Thời gian (s)</th><th>α / Speed scale</th><th>Gov %</th><th>Hold %</th><th>Nhận định lỗi</th></tr></thead><tbody>
+<tr><td><strong>B0</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>0.89</td><td>12.24</td><td>35.29</td><td>0.77</td><td>3.9</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B0</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>13.04</td><td>36.98</td><td>0.71</td><td>3.9</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B0</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>12.87</td><td>35.29</td><td>0.74</td><td>3.8</td><td>1.000 / 1.000</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td>100</td><td><code>SUCCEEDED</code></td><td>Trượt</td><td>10.80</td><td>12.18</td><td>34.47</td><td>6.01</td><td>24.1</td><td>0.858 / 0.858</td><td>0.0%</td><td>0.0%</td><td>Tới đích nhưng lệch &gt;20cm (34.5cm)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>1.72</td><td>10.53</td><td>39.72</td><td>1.57</td><td>5.7</td><td>0.848 / 0.849</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>7.25</td><td>8.61</td><td>37.00</td><td>7.63</td><td>17.4</td><td>0.833 / 0.833</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>3.29</td><td>10.73</td><td>35.70</td><td>2.80</td><td>9.0</td><td>0.822 / 0.823</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>14.43</td><td>36.96</td><td>3.50</td><td>4.6</td><td>0.789 / 0.790</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>101</td><td><code>TIME_LIMIT</code></td><td>Trượt</td><td>1.01</td><td>0.41</td><td>2.82</td><td>2.24</td><td>45.0</td><td>0.978 / 0.978</td><td>0.0%</td><td>0.0%</td><td>Hết hạn 45s (mất đà/giữ phanh)</td></tr>
+<tr><td><strong>B4</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>14.51</td><td>35.22</td><td>3.74</td><td>4.0</td><td>0.800 / 0.801</td><td>0.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>long_hall</code></td><td>101</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.75</td><td>5.04</td><td>11.59</td><td>6.91</td><td>21.1</td><td>0.974 / 0.947</td><td>95.3%</td><td>1.4%</td><td>Safety hold 1.4% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>ramp_7cm</code></td><td>101</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.77</td><td>1.00</td><td>3.00</td><td>4.92</td><td>16.3</td><td>0.989 / 0.970</td><td>95.7%</td><td>1.2%</td><td>Safety hold 1.2% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>ramp_7cm</code></td><td>102</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.77</td><td>0.75</td><td>1.78</td><td>3.15</td><td>16.9</td><td>0.976 / 0.966</td><td>96.4%</td><td>0.6%</td><td>Safety hold 0.6% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>pothole_2cm</code></td><td>100</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.76</td><td>3.01</td><td>5.73</td><td>2.00</td><td>16.1</td><td>0.993 / 0.969</td><td>96.3%</td><td>1.2%</td><td>Safety hold 1.2% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>ID</td><td><code>pothole_2cm</code></td><td>102</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.77</td><td>2.47</td><td>6.37</td><td>1.55</td><td>16.4</td><td>0.989 / 0.966</td><td>96.3%</td><td>1.2%</td><td>Safety hold 1.2% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>Rand</td><td><code>rand_mixed_easy_s9001</code></td><td>9001</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.76</td><td>2.99</td><td>7.98</td><td>2.92</td><td>17.8</td><td>0.982 / 0.970</td><td>96.6%</td><td>0.6%</td><td>Safety hold 0.6% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>Rand</td><td><code>rand_mixed_hard_s9005</code></td><td>9005</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.75</td><td>4.53</td><td>13.23</td><td>4.20</td><td>21.8</td><td>0.987 / 0.979</td><td>97.2%</td><td>0.5%</td><td>Safety hold 0.5% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>Rand</td><td><code>rand_cables_hard_s9006</code></td><td>9006</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.76</td><td>6.95</td><td>15.42</td><td>6.21</td><td>30.3</td><td>0.985 / 0.972</td><td>96.7%</td><td>0.7%</td><td>Safety hold 0.7% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>1.67</td><td>10.69</td><td>36.41</td><td>1.74</td><td>4.6</td><td>0.948 / 0.931</td><td>93.5%</td><td>2.2%</td><td>Vượt biên hành lang 35cm (corridor_departure); Safety hold 2.2% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S1_payload_heavy_asym</code></td><td>101</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.76</td><td>4.28</td><td>12.68</td><td>5.69</td><td>21.5</td><td>0.977 / 0.958</td><td>95.3%</td><td>0.9%</td><td>Safety hold 0.9% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>100</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.77</td><td>6.95</td><td>15.30</td><td>6.89</td><td>20.9</td><td>0.974 / 0.966</td><td>96.7%</td><td>0.5%</td><td>Safety hold 0.5% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>101</td><td><code>SUCCEEDED</code></td><td>Đạt</td><td>10.78</td><td>8.08</td><td>18.14</td><td>9.58</td><td>21.9</td><td>0.968 / 0.950</td><td>97.7%</td><td>0.9%</td><td>Safety hold 0.9% bước</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S3_unseen_cables_ood</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>3.27</td><td>11.28</td><td>35.59</td><td>7.74</td><td>8.0</td><td>0.946 / 0.949</td><td>100.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>100</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>13.98</td><td>36.36</td><td>0.82</td><td>3.7</td><td>0.885 / 0.884</td><td>100.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>101</td><td><code>FAILED</code></td><td>Trượt</td><td>0.89</td><td>15.19</td><td>35.08</td><td>1.87</td><td>3.4</td><td>0.915 / 0.921</td><td>100.0%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+<tr><td><strong>B8</strong></td><td>OOD</td><td><code>S4_combined_extreme</code></td><td>102</td><td><code>FAILED</code></td><td>Trượt</td><td>0.90</td><td>14.02</td><td>35.48</td><td>0.59</td><td>3.8</td><td>0.873 / 0.871</td><td>97.4%</td><td>0.0%</td><td>Vượt biên hành lang 35cm (corridor_departure)</td></tr>
+</tbody></table>
+<h3>3.6 Kết quả Software Fixture (Báo riêng, không gộp vào Gazebo)</h3>
+<p>Nguồn: <code>/home/tuanmac/.gemini/antigravity/brain/76d8f951-6e76-4b75-86d3-b08ba2a40e29/scratch/ninoai_ablation_receipt.json</code> (<code>seed = 7</code>, <code>calibrated_to_gazebo = False</code>, <code>10</code> kịch bản held-out chưa thấy, <code>0</code> can thiệp <code>SafetySupervisor</code>) <code>[tính lại từ artifact]</code>:</p>
+<table class="wide">
+<thead><tr><th>Arm</th><th>Mô tả</th><th>Đạt / Trượt / Hết giờ (n=10)</th><th>Quãng đường TB (m)</th><th>Kẹt bánh TB (s)</th><th>Peak abs(a_z) (m/s²)</th><th>RMS a_z (m/s²)</th><th>CT RMSE (mm)</th><th>Gov %</th><th>Fallback %</th><th>Return TB</th></tr></thead><tbody>
+<tr><td><strong>B0</strong></td><td>Follower cổ điển</td><td>8 / 2 / 0 (10)</td><td>3.809</td><td>0.00</td><td>2.988</td><td>0.724</td><td>58.4</td><td>0.0%</td><td>0.0%</td><td>-2.45</td></tr>
+<tr><td><strong>B1</strong></td><td>Governor phản ứng (<code>governor_core</code>)</td><td>9 / 1 / 0 (10)</td><td>3.868</td><td>0.00</td><td>2.619</td><td>0.612</td><td>54.8</td><td>21.1%</td><td>0.0%</td><td>-2.42</td></tr>
+<tr><td><strong>B4</strong></td><td>Recurrent SAC (16 ep train)</td><td>9 / 0 / 1 (10)</td><td>3.988</td><td>0.00</td><td>1.121</td><td>0.259</td><td>25.0</td><td>0.0%</td><td>0.0%</td><td>-19.35</td></tr>
+<tr><td><strong>B6</strong></td><td>Governor dự báo không RL</td><td>6 / 4 / 0 (10)</td><td>2.838</td><td>0.48</td><td>1.039</td><td>0.183</td><td>11.4</td><td>74.2%</td><td>9.5%</td><td>-17.80</td></tr>
+<tr><td><strong>B8</strong></td><td>Recurrent SAC + NinoWorld CVaR</td><td>5 / 4 / 1 (10)</td><td>2.873</td><td>0.48</td><td>0.627</td><td>0.157</td><td>12.0</td><td>84.7%</td><td>7.9%</td><td>-19.32</td></tr>
+</tbody></table>
+<hr/>
+<h2 class="section-break">4. Kết luận, Giới hạn, Kiểm soát Sổ cái và Phép kiểm Ưu tiên Tiếp theo</h2>
+<h3>4.1 Soát lại tổng số lượt theo giao thức (<code>[tính lại từ artifact]</code>)</h3>
+<ul>
+<li><strong>Gazebo Policy Đóng băng (<code>5</code> suite):</strong> <code>84</code> (<code>fair_v1</code>) + <code>84</code> (<code>fair_v2</code>) + <code>81</code> (<code>rand_v2</code>) + <code>81</code> (<code>rand_v3</code>) + <code>81</code> (<code>rand_v4</code>) = <strong><code>411</code> lượt hợp lệ</strong>, <strong><code>0</code> lượt <code>unknown</code></strong>, khớp <code>411/411</code> tệp JSON checkpoint.</li>
+<li><strong>Gazebo Huấn luyện RL (<code>7</code> campaign):</strong> <code>20 + 20 + 20 + 36 + 40 + 40 + 40</code> = <strong><code>216</code> lượt</strong> (<code>40</code> lượt của <code>ninoai_q1_shot1</code> đã hoàn tất nhưng campaign đang mở/censored ở bước <code>calibrate</code> và <code>best_step = None</code>).</li>
+<li><strong>Gazebo Collect (<code>4</code> archive):</strong> <code>24 + 36 + 36 + 32</code> = <strong><code>128</code> lượt</strong>.</li>
+<li><strong>Software Fixture (<code>1</code> bộ):</strong> <strong><code>50</code> lượt</strong> (<code>5</code> arm × <code>10</code> kịch bản unseen).</li>
+<li><strong>Tổng số lượt đã đối soát:</strong> <strong><code>805</code> lượt</strong> (<code>0</code> lượt mất tích trong các bộ đã chốt).</li>
+</ul>
+<h3>4.2 Giới hạn hiện tại và Nguyên nhân giới hạn hiệu năng</h3>
+<ol>
+<li><strong>Giới hạn điều khiển 1 chiều (scalar <code>alpha_RL</code> ở <code>10 Hz</code>) + vòng PI vận tốc (<code>2.0 N·m</code>):</strong> Không thể bù mô-men vi sai tức thời khi bánh caster bị móc dây cáp (<code>S3</code>) hay tải lệch tâm (<code>S1</code>, <code>S4</code>). Giảm tốc giúp giảm <code>CT RMSE</code> trên địa hình vừa (<code>ID</code>, <code>HELD_OUT_RANDOMIZED</code>) và giảm rung <code>az_rms</code> trên <code>fair_v2</code> OOD (<code>p = 0.0122</code>), nhưng làm mất động năng vượt chướng ngại vật dày (<code>S3</code>) hoặc nặng (<code>S1</code>).</li>
+<li><strong>Governor <code>B8</code> hiện can thiệp quá dày (<code>91.9%–96.8%</code>):</strong> Ở preset <code>smooth</code> (<code>rand_v4</code>, <code>progress_weight = 6.5</code>) và <code>conservative</code> (<code>fair_v2</code>), hàm mục tiêu của governor ưu tiên tiến độ hơn bám đề xuất SAC, đẩy <code>speed_scale</code> ngược về gần <code>1.0</code> và xóa mất lợi thế bám làn của <code>B4</code>, đồng thời gánh thêm rủi ro trễ CPU (<code>safety_hold &gt; 0</code> trên <code>12/27</code> lượt).</li>
+<li><strong>Lỗi chưa sửa trong pipeline:</strong> (a) <code>BestConvergenceTracker</code> khi resume mất lịch sử cửa sổ trước đó (<code>ninoai_q1_shot1</code> có <code>40/40</code> đạt nhưng <code>best_step = None</code>); (b) <code>gazebo_env.py</code> chưa truyền <code>road_pitch_rad</code> nên leo dốc vẫn chịu phạt góc pitch; (c) cỡ mẫu <code>n = 3</code> seed/layout chưa đủ mạnh để chốt các chênh lệch <code>&lt; 1.0 cm</code>.</li>
+</ol>
+<h3>4.3 Ba phép kiểm ưu tiên tiếp theo</h3>
+<ol>
+<li><strong>Sửa lỗi phục hồi cửa sổ <code>BestConvergenceTracker</code> khi resume</strong> (<code>src/nino_ai/nino_ai/convergence.py</code>), sau đó hoàn tất <code>calibrate</code>, <code>export</code> và chạy bộ <code>q1_benchmark.py</code> (<code>n = 10</code> seed/kịch bản × <code>6</code> kịch bản = <code>60</code> lượt/arm cho <code>B0</code>, <code>B1</code>, <code>B4</code>, <code>B8</code>) ở <code>1000 Hz</code> (<code>min_alpha = 0.82</code>) để có đủ công suất thống kê (<code>n = 30</code> cặp ID, <code>n = 30</code> cặp OOD <code>S1–S3</code>).</li>
+<li><strong>Thử nghiệm lại <code>B8</code> với <code>rl_shield</code> có ràng buộc <code>lambda_action</code> cao hơn và ngân sách độ trễ đo sạch (không tranh CPU):</strong> Mục tiêu kéo tỷ lệ ghi đè governor từ <code>&gt; 90%</code> xuống <code>&lt; 25%</code> và <code>safety_hold = 0%</code> để kiểm chứng liệu <code>B8</code> có thực sự giữ được <code>CT RMSE</code> của <code>B4</code> trong khi tăng tỷ lệ đạt OOD hay không.</li>
+<li><strong>Đo độ trễ thực và chạy shadow-mode trên Raspberry Pi 5</strong> trước bất kỳ cân nhắc nào về <code>hardware_authorized = True</code>.</li>
+</ol>
+<h3>4.4 Bảng chốt quyết định</h3>
+<table>
+<thead><tr><th>Quyết định</th><th>Bằng chứng đủ tới đâu</th><th>Điều kiện để xem lại</th></tr></thead><tbody>
+<tr><td><strong>Dùng <code>B4</code> (<code>ninoai_randomized_v4</code>) làm bản tham chiếu học máy cho ID (<code>long_hall</code>) và địa hình ngẫu nhiên chưa thấy</strong></td><td><strong>Đủ ở mức trung bình có điều kiện</strong> (<code>rand_v4 B4</code> đạt <code>9/9</code> ID, thắng <code>B0</code> <code>3/3</code> trên <code>long_hall</code> <code>4.08</code> vs <code>5.79 cm</code>, thắng <code>6/6</code> layout ngẫu nhiên chưa thấy <code>3.71</code> vs <code>4.78 cm</code> <code>p = 0.0312</code> với <code>n=1</code>/layout, actor thích nghi thực chất <code>std(α)=0.0634</code>; nhưng chỉ thắng <code>5/9</code> cặp ID <code>p = 0.2500</code>, tăng <code>az_rms</code> trên <code>ramp_7cm</code> và chưa đối đầu <code>B1</code> ở <code>rand_v4</code>).</td><td>Có thêm dữ liệu <code>n = 10</code> seed/layout ở 1000 Hz (<code>q1_benchmark.py</code>) có đủ cả <code>B0</code>, <code>B1</code>, <code>B4</code>, <code>B8</code> xác nhận không tăng <code>az_rms</code> quá ngưỡng so với <code>B0</code> và <code>B1</code>.</td></tr>
+<tr><td><strong>Không dùng <code>B4</code> để thay <code>B0</code> trên tập OOD (<code>S1–S4</code>)</strong></td><td><strong>Đủ rõ</strong> (<code>B4</code> thua <code>B0</code> ở <code>fair_v2</code> <code>6/12</code> vs <code>8/12</code> và <code>rand_v4</code> <code>5/12</code> vs <code>9/12</code>; cơ chế vật lý rõ: giảm tốc quá sâu dưới <code>0.85</code> gây mất đà trên cáp dày và tải lệch).</td><td>Bản <code>min_alpha = 0.82</code> (<code>ninoai_q1_shot1</code> hoặc bản có điều khiển bù lực/lái) đạt <code>&gt;= B0</code> trên <code>S1–S3</code> với <code>n &gt;= 10</code> seed/kịch bản.</td></tr>
+<tr><td><strong>Chưa chấp nhận <code>B8</code> (SAC + NinoWorld CVaR) để triển khai</strong></td><td><strong>Đủ rõ để từ chối hiện tại</strong> (<code>B8</code> không thắng <code>B0</code> ở <code>4/5</code> suite OOD, ghi đè SAC <code>91.9%–96.8%</code>, dính <code>safety_hold &gt; 0</code> trên <code>12/27</code> lượt <code>rand_v4</code>, và rớt <code>5/10</code> trên software fixture do fallback <code>controlled_crawl</code>).</td><td>Tái thiết kế governor (<code>gov% &lt; 25%</code>, <code>safety_hold = 0%</code> ở tải thực), sửa fallback tránh kẹt bánh, và chứng minh <code>B8</code> thắng ghép cặp cả <code>B0</code> lẫn <code>B4</code> trên ID và OOD (<code>n &gt;= 10</code> seed).</td></tr>
+<tr><td><strong>Giữ nguyên <code>hardware_authorized = False</code> (chưa đưa lên robot thật)</strong></td><td><strong>Đủ tuyệt đối</strong> (chưa có đo độ trễ/nhiệt trên Raspberry Pi 5, chưa hiệu chuẩn bán kính bánh <code>0.0625</code> vs <code>0.060 m</code>, lệch góc gắn IMU <code>+90°</code>, chưa chạy shadow-mode).</td><td>Hoàn tất toàn bộ 4 cổng phần cứng trong <code>docs/ninoai/SIM_TO_REAL_AND_SAFETY.md</code> và xác nhận ổn định trong shadow-mode.</td></tr>
+</tbody></table>
+</body>
+</html>

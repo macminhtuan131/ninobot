@@ -1,62 +1,62 @@
-# Graph Report - ninorobot  (2026-12-07)
+# Graph Report - ninorobot  (2026-12-09)
 
 ## Corpus Check
-- 2318 files · ~1,017,147 words
+- 2838 files · ~1,155,500 words
 - Verdict: corpus is large enough that graph structure adds value.
-- Unclassified: 2736 file(s) not represented in the graph (top: .log 802, .sdf 799, .out 268)
-- WARNING: 2736 of 5063 files seen (54%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
+- Unclassified: 3692 file(s) not represented in the graph (top: .log 1095, .sdf 1092, .obj 409)
+- WARNING: 3692 of 6562 files seen (56%) have no supported extractor and are missing from this graph entirely. It may look complete while representing only part of the codebase.
 
 ## Summary
-- 16174 nodes · 38371 edges · 875 communities (691 shown, 184 thin omitted)
-- Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 2087 edges (avg confidence: 0.87)
+- 16731 nodes · 39473 edges · 892 communities (706 shown, 186 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 2189 edges (avg confidence: 0.87)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `8dc4cf06`
+- Built from commit: `51ba5647`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- recovery_v5_campaign.py
+- residual_coverage_study.py
 - core.py
 - RosRobotInterface
 - agent/skills/statechart/scripts/pipeline.ts
 - os
-- test_stop_transfer.py
+- residual_stop_transfer.py
 - Biên thời gian encoder
 - ros_env.py
 - gazebo_env.py
-- test_option_b_workflow.py
+- gazebo_trainer.py
 - launch_ros_substitutions
 - residual_ready_eval_only.py
-- test_recovery_training.py
-- hashlib
-- collector_resilient.py
-- residual_reliable_td3.py
-- json
-- isolated_acquisition.py
-- test_governor_foundations.py
-- recovery_v5_contract.py
 - sha
+- hashlib
+- residual_guided_td3.py
+- residual_reliable_td3.py
+- argparse
+- isolated_acquisition.py
+- 3. So sánh các Lượt chạy Policy Đóng băng (`B0`, `B1`, `B4`, `B8`)
+- recovery_v5_campaign.py
+- pi_stop_validation_runner.py
 - common_training_studio_v2.py
-- sim_chain_dynamics_audit.py
+- test_pi_screen.py
 - .agents/skills/statechart/scripts/test/config-fuzz.test.ts
 - recovery_v4_contract.py
 - run_governor_h2_replication.py
-- obstacle_authority_runner.py
+- prestop_authority_runner.py
 - test_governor_h2_executor.py
 - agent/skills/statechart/scripts/test/chart.test.ts
-- hashlib
+- gain_context.py
 - .agents/skills/statechart/scripts/ir.ts
 - Profile tham số TD3
 - effort_drive.py
 - .agents/skills/statechart/scripts/frontends/messages.ts
-- test_isolated_acquisition.py
+- gain_baseline_qualification.py
 - test_coverage_study_v2.py
 - Cấu hình slam
 - test_trajectory_metrics.py
-- prepare_governor_contact_sequence.py
-- test_improvements.py
+- obstacle_authority_runner.py
+- EpisodeLifecycle
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat curriculum
@@ -64,14 +64,14 @@
 - Cấu hình combined flat section
 - Cấu hình ppo
 - Cấu hình ppo
-- .agents/skills/statechart/scripts/passes/annotate.ts
+- .agents/skills/statechart/scripts/ir.ts
 - Cấu hình pilot
 - Công cụ probe
 - MapImageProcessor
-- training_storage.py
+- ros__parameters
 - Cấu hình factory floor pi
 - fixture
-- pathlib
+- test_studio.py
 - Cấu hình gui data control
 - Cấu hình control.clear floor
 - load
@@ -88,36 +88,36 @@
 - Cấu hình ppo
 - Cấu hình pilot
 - FactoryVelocityBackend
-- ReferenceLimits
+- main
 - load_config
-- test_recovery_v2.py
-- prestop_authority_runner.py
-- .compose
+- recovery_bank.py
+- .run_step
+- residual_velocity.py
 - td3_experiment_matrix.py
 - Pi keyboard
-- test_recovery_campaign.py
+- replace
 - IOTests
 - ref_node_fs
-- PlannedCommonAdapterV2
+- CoverageTD3
 - reward
 - Pi mode bridge
 - Cấu hình residual common td3
-- test_unknown_step_runtime.py
-- configuration
+- reward
+- test_collect_real_data.py
 - goal_checkpoint_evaluation.py
 - Cấu hình pilot
 - Pi state monitor
 - Cấu hình residual reliable eval
-- job
+- pi_screen_runner.py
 - Cấu hình navigation
 - agent/skills/statechart/scripts/run.ts
 - Deep Research để thiết kế lại policy, reward và quy trình học của Nino
 - Công cụ analyze governor h2
-- generate_factory_floor_lab.py
+- reward
 - numpy
 - OperatingEnvelope
 - Cấu hình navigation
-- test_coverage_qualification_adapter.py
+- reward
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat curriculum
@@ -131,21 +131,21 @@
 - test_world_model_governor.py
 - DataBridge
 - Cấu hình speed governor
-- pi_screen_preflight.py
+- test_gain_drive_kernel.py
 - Cấu hình residual guided baseline
 - Cấu hình residual guided td3
 - WorkflowTests
 - Cấu hình residual shadow.example
-- test_acquisition_contract.py
+- time
 - Cấu hình residual guided contact
-- test_recurrent_sac_runtime.py
+- RecurrentSAC
 - Module governor cadence
 - Cấu hình navigation
 - reward
 - Cấu hình factory floor governor
 - test_recovery_reset.py
 - .agents/skills/statechart/scripts/test/chart.test.ts
-- OperatingEnvelope
+- test_contracts_history.py
 - .agents/skills/statechart/scripts/test/labels.ts
 - Module install
 - Pi gui capture
@@ -159,7 +159,7 @@
 - Cấu hình effort drive
 - TerrainMemoryStore
 - Module causal source support
-- Module flat reactive research
+- collections
 - test_observer_health.py
 - Cấu hình navigation
 - test_obstacle_authority_runtime.py
@@ -168,7 +168,7 @@
 - agent/skills/poteto-mode/scripts/watch-pr/types.ts
 - agent/skills/statechart/scripts/test/config-fuzz.test.ts
 - Công cụ td3 training gui
-- fair_benchmark.py
+- q1_benchmark.py
 - test_reset_standstill_gate.py
 - .run_step
 - Cấu hình navigation
@@ -179,7 +179,7 @@
 - test_causal_alignment_and_qc.py
 - .agents/skills/poteto-mode/scripts/watch-pr/types.ts
 - real_test_collection/qos.yaml
-- replace
+- agent/skills/statechart/scripts/backends/plain-text.ts
 - math
 - assess_capture
 - config_loader.py
@@ -189,7 +189,7 @@
 - sim_chain_dynamics_audit.py
 - Cấu hình navigation
 - Cấu hình residual equal information
-- collect_session.py
+- pilot_state.py
 - GazeboVelocityBackend
 - Cấu hình build
 - Cấu hình navigation
@@ -226,19 +226,19 @@
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat section
 - Cấu hình factory floor smoke
-- RecoveryBankEnv
+- studio_remote.py
 - Cấu hình pilot
 - Cấu hình pilot
-- hashlib
-- test_held_gain_candidate.py
+- residual_guided_baseline.py
+- test_recovery_v4_integration.py
 - agent/skills/poteto-mode/scripts/check-plan.mjs
 - pathlib
-- pytest
-- archive_gt_governor_study.py
+- json
+- pathlib
 - Cấu hình navigation
 - test_contact_oracle.py
-- environment
-- pathlib
+- inspect_session
+- xml_etree_elementtree
 - reward
 - slope
 - Cấu hình joystick
@@ -254,14 +254,14 @@
 - Cấu hình ppo
 - test_factory_floor_geometry.py
 - agent/skills/poteto-mode/scripts/watch-pr/github.ts
-- ResidualReference
+- training_storage.py
 - Cấu hình pilot
 - Cấu hình box laser filter
 - Cấu hình controllers
 - agent/skills/why/references/source-playbook.md
 - Cấu hình ekf
 - Cấu hình navigation
-- recovery_training_contract.py
+- subprocess
 - Training TD3 sàn sạch và gờ ngày 18/11/2026
 - Cấu hình combined flat pi
 - Cấu hình combined flat value
@@ -281,7 +281,7 @@
 - Cấu hình factory floor motion
 - Cấu hình flat proprioceptive research
 - Cấu hình residual velocity ppo
-- body_reference.py
+- test_pi_stop_validation_context.py
 - .agents/skills/poteto-mode/scripts/watch-pr/github.ts
 - agent/skills/statechart/scripts/test/pipeline.test.ts
 - agent/skills/statechart/scripts/test/cli.test.ts
@@ -300,8 +300,8 @@
 - recovery_v3.yaml
 - agent/skills/statechart/scripts/test/differential.test.ts
 - .agents/skills/statechart/scripts/test/differential.test.ts
-- test_governor_descriptive_survey.py
-- test_each_arm_uses_lifecycle_and_epoch_before_first_step
+- test_flat_targeted_pilot.py
+- test_reliable_evaluation.py
 - recovery_v4_campaign.sh
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat curriculum
@@ -334,8 +334,8 @@
 - Cấu hình flat proprioceptive research
 - Cấu hình td3 experiment matrix
 - .agents/skills/poteto-help/SKILL.md
-- config
-- laya_training_monitor.py
+- save
+- QualifiedBackend
 - envelope
 - test_studio_startup_repair.py
 - Cấu hình docker-compose
@@ -368,14 +368,14 @@
 - Cấu hình factory floor curriculum
 - Cấu hình residual equal information
 - test_gt_governor_tuning.py
-- test_motion_quality_draft.py
+- pytest
 - Cấu hình residual velocity td3
 - Cấu hình td3 experiment matrix
 - Cấu hình td3 experiment matrix
 - Cấu hình td3 experiment matrix
 - Cấu hình td3 experiment matrix
 - validate
-- SpeedGovernor
+- ReactiveGovernor
 - Cấu hình docker-compose
 - Cấu hình docker-compose
 - agent/skills/statechart/scripts/test/ConfigOracle.java
@@ -383,7 +383,7 @@
 - Cấu hình factory floor lab
 - Cấu hình factory floor lab
 - Cấu hình factory floor lab
-- test_studio_v2_review.py
+- changed
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat curriculum
 - Cấu hình combined flat curriculum
@@ -395,7 +395,7 @@
 - Cấu hình flat proprioceptive research
 - Benchmark checklist
 - Benchmark checklist
-- test_recovery_startup.py
+- envelope
 - Công cụ common training studio
 - Công cụ common training studio
 - Công cụ evaluate goal checkpoints
@@ -429,9 +429,9 @@
 - Công cụ unknown step runner
 - Cấu hình pilot
 - Rationale template
-- markdown_report
+- timing_evidence
 - Rationale template
-- recovery_bank.py
+- sac
 - Công cụ run focused optuna
 - Cấu hình docker-compose
 - Cấu hình docker-compose
@@ -448,11 +448,11 @@
 - Cấu hình flat proprioceptive research
 - Cấu hình ppo
 - Cấu hình residual equal information
-- agent/skills/statechart/scripts/test/tlc.ts
+- .agents/skills/statechart/scripts/frontends/marks.ts
 - Cấu hình td3 experiment matrix
 - Cấu hình ppo
 - Cấu hình pilot
-- run_governor_height_screen.py
+- goal_studio_contract.py
 - Cấu hình docker-compose
 - Cấu hình docker-compose
 - Cấu hình navigation
@@ -521,10 +521,10 @@
 - Notes verification map
 - Design red flags
 - Notes verification map
-- SensorMonitor
+- gazebo
 - test_reliable_episode.py
 - Output Format
-- test_hardware_audit.py
+- test_laptop_control.py
 - Output Format
 - ros__parameters
 - governor
@@ -544,12 +544,12 @@
 - Epistemics
 - .agents/skills/poteto-mode/scripts/watch-pr/github.test.ts
 - Epistemics
-- main
+- real_velocity_sim.py
 - Flow
 - Why
 - Flow
 - Why
-- SoftwareFixtureBackend
+- unknown_step_geometry.py
 - ClearWindow
 - start_budget
 - Explainer Prompt Template
@@ -572,7 +572,7 @@
 - Patterns to detect and fix
 - Goal100: review gap drive và so sánh frozen 10k/15k/20k — 14/11/2026
 - Dữ liệu velocity thật và replay đối chiếu Sim
-- ReactiveGovernor
+- envelope
 - training
 - .agents/skills/statechart/scripts/run.ts
 - Word the prompt
@@ -694,8 +694,8 @@
 - TwoPhase
 - TypeGuard
 - UserNoDeadlock
-- test_unknown_step_runtime.py
-- test_coverage_reset_readiness.py
+- math
+- equal_information_v2.py
 - recovery_reward
 - sac
 - asym_pothole
@@ -806,46 +806,61 @@
 - tall_cable
 - Train TD3 recovery trong Gazebo
 - weights
-- test_real_velocity_replay.py
+- envelope
 - nominal_geometry
 - collect.sh
 - training
 - command_stack.launch.py
 - training
-- time
-- TopicStats
-- test_classical_common.py
+- unknown_step_runner.py
+- governor
+- .generate_world
 - Thu dữ liệu thật cho Sim trên Pi .112
 - lasers.launch.py
 - nino-ai
-- ContactGate
+- training
 - Sim TD3: bộ chấm goal và adapter gờ không biết trước
 - flat_reward_alignment.py
 - weights
-- timing_evidence
+- sac
 - SyntheticLifecycle
-- FakeRos
-- make_schedule
-- test_startup_recovers_paused_world_only_after_stopping_discovered_controller
-- test_clear_floor_collision_control.py
-- test_obstacle_authority_cell_handoff.py
-- model
-- FeatureHistory
-- test_drive_readiness_candidate.py
+- sac
+- weights
+- test_governor_descriptive_survey.py
+- AdaptiveCurriculumState
+- gazebo
+- gazebo
+- session.py
+- GovernorCadence
 - test_governor_brake_delay.py
 - main
-- test_unknown_step_task.py
-- slope
+- GuidanceReference
+- test_obstacle_authority_handoff.py
 - V5EpisodeRetention
 - NinoAI Randomized Curriculum Quality-Gate Report
 - NinoAI Randomized Curriculum Quality-Gate Report
 - NinoAI Randomized Curriculum Quality-Gate Report
-- PrestopTailAdapter
+- test_obstacle_authority_stop8_handoff.py
 - run_ninoai_gazebo_campaign.sh
-- BaselineScore
-- test_contact_repeatability_statistics.py
+- ._ask_world_save_dialog
+- 2. Quality Gates by Arm
 - test_governor_launch.py
-- CurrentParameters
+- ._ask_float_dialog
+- test_real_offline_preparation.py
+- test_governor_foundations.py
+- governor
+- governor
+- recovery_runner.py
+- test_exporter_writes_causal_manifest_and_enforces_raw_guards
+- training
+- weights
+- training
+- weights
+- test_classical_governor_tuning.py
+- test_studio_deferred_reset.py
+- FakeEnv
+- markdown_report
+- pothole
 - forbid_processes
 
 ## God Nodes (most connected - your core abstractions)
@@ -854,152 +869,152 @@
 3. `emit()` - 144 edges
 4. `RosRobotInterface` - 129 edges
 5. `runtime_versions()` - 92 edges
-6. `RobotState` - 90 edges
-7. `repo()` - 88 edges
-8. `OperatingEnvelope` - 79 edges
+6. `OperatingEnvelope` - 90 edges
+7. `RobotState` - 90 edges
+8. `repo()` - 88 edges
 9. `source_fingerprint()` - 74 edges
 10. `job()` - 72 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `Reward` --references--> `FamilyCurriculum`  [INFERRED]
-  docs/RL_OBSTACLE_RECOVERY_AUDIT.md → src/nino_rl/nino_rl/recovery_curriculum.py
-- `Replay verifier bọc dư action một lớp` --references--> `RecoveryEnv`  [INFERRED]
-  docs/RECOVERY_SIM_PACING_AND_TD3_SMOKE_2026-11-16.md → src/nino_rl/nino_rl/recovery_environment.py
-- `4. Điều đã kiểm và chưa kiểm` --references--> `PhysicalSample`  [INFERRED]
-  docs/NINO_UNKNOWN_STEP_SOFTWARE_PREPARATION_2026-11-10.md → src/nino_rl/nino_rl/unknown_step_runtime.py
+- `4.2 Giới hạn hiện tại và Nguyên nhân giới hạn hiệu năng` --references--> `BestConvergenceTracker`  [INFERRED]
+  runs/ninoai_gen1_eval_report_20261208/BAO_CAO_DANH_GIA_NINOAI_GEN1_RECURRENT_SAC.md → src/nino_ai/nino_ai/convergence.py
+- `4.3 Ba phép kiểm ưu tiên tiếp theo` --references--> `BestConvergenceTracker`  [INFERRED]
+  runs/ninoai_gen1_eval_report_20261208/BAO_CAO_DANH_GIA_NINOAI_GEN1_RECURRENT_SAC.md → src/nino_ai/nino_ai/convergence.py
+- `3.1 Kiểm tra điều kiện công bằng (`benchmark-checklist`)` --references--> `compute_episode_metrics()`  [INFERRED]
+  runs/ninoai_gen1_eval_report_20261208/BAO_CAO_DANH_GIA_NINOAI_GEN1_RECURRENT_SAC.md → src/nino_ai/nino_ai/gazebo_env.py
 - `Những điểm của báo cáo được giữ và được sửa` --references--> `ResidualReference`  [INFERRED]
   docs/NINO_POLICY_REWARD_REPORT_REVIEW_2026-11-19.md → src/nino_control/nino_control/residual_velocity.py
-- `Physics tiến nhanh hơn vòng PI ROS xử lý` --references--> `EffortDrive`  [INFERRED]
-  docs/RECOVERY_SIM_PACING_AND_TD3_SMOKE_2026-11-16.md → src/nino_control/nino_control/effort_drive.py
+- `Requested action is followed by projection` --references--> `ResidualReference`  [INFERRED]
+  docs/NINO_PROJECT_ARCHITECTURE_AND_CONTROL_FLOW_2026-11-09.md → src/nino_control/nino_control/residual_velocity.py
 
 ## Import Cycles
 - None detected.
 
-## Communities (875 total, 184 thin omitted)
+## Communities (892 total, 186 thin omitted)
 
-### Community 0 - "recovery_v5_campaign.py"
+### Community 0 - "residual_coverage_study.py"
 Cohesion: 0.09
-Nodes (36): _cable_obstacle(), _pothole_obstacle(), prepare(), require_bank(), sample_layout(), _sample_v5_obstacles(), v5_sources(), build_model_v5() (+28 more)
+Nodes (37): compare(), configuration(), coverage_summary(), critic_audit(), evaluate(), execute(), fingerprint(), full_snapshot() (+29 more)
 
 ### Community 1 - "core.py"
-Cohesion: 0.06
-Nodes (48): compute_reward(), catmull_rom_path(), compute_reward(), goal_reached(), is_wrong_direction(), lidar_sectors(), make_observation(), metrics_dict() (+40 more)
+Cohesion: 0.05
+Nodes (55): compute_reward(), catmull_rom_path(), compute_reward(), goal_reached(), is_wrong_direction(), lidar_sectors(), make_observation(), metrics_dict() (+47 more)
 
 ### Community 2 - "RosRobotInterface"
 Cohesion: 0.02
-Nodes (48): names(), Future, quaternion_to_euler(), append_action_traces(), main(), run_preflight(), _wait_until(), RosRobotInterface (+40 more)
+Nodes (47): names(), Future, quaternion_to_euler(), append_action_traces(), run_preflight(), _wait_until(), RosRobotInterface, remove_if_present() (+39 more)
 
 ### Community 3 - "agent/skills/statechart/scripts/pipeline.ts"
 Cohesion: 0.07
 Nodes (80): fenced(), forever(), report(), stepsOf(), Answers, append(), Arrow, ascending() (+72 more)
 
 ### Community 4 - "os"
-Cohesion: 0.04
-Nodes (138): plan(), compare_summaries(), read_episode_rows(), assert_trial_inputs(), digest(), episode_data(), main(), rms() (+130 more)
+Cohesion: 0.05
+Nodes (102): assert_trial_inputs(), episode_data(), main(), rms(), rows(), contact_stats(), main(), rows() (+94 more)
 
-### Community 5 - "test_stop_transfer.py"
-Cohesion: 0.18
-Nodes (9): synthetic_runs(), test_backend_guidance_scorer_and_profile_share_stop_schedule(), test_closed_ledger_cannot_reopen(), test_header_diagnostic_detects_source_gap_without_replacing_primary(), test_native_win_cannot_promote_or_hide_overlap_reversal_missing_or_constraint_failure(), test_physical_failure_closes_remaining_slots_and_preserves_progress(), test_transfer_retains_zero_and_fault_gates(), test_withdrawal_boundaries_nominal_parity_and_unchanged_ramp() (+1 more)
+### Community 5 - "residual_stop_transfer.py"
+Cohesion: 0.14
+Nodes (19): configuration(), decision(), evaluate(), fingerprint(), main(), parent(), protocol(), rollout() (+11 more)
 
 ### Community 6 - "Biên thời gian encoder"
-Cohesion: 0.05
-Nodes (58): atomic(), endpoint_supported(), graph(), main(), message_record(), read(), run(), receive() (+50 more)
+Cohesion: 0.04
+Nodes (68): atomic(), endpoint_supported(), graph(), main(), message_record(), read(), run(), receive() (+60 more)
 
 ### Community 7 - "ros_env.py"
-Cohesion: 0.05
-Nodes (49): Điều không nên sửa khi chưa có lỗi, action_size(), baseline_action(), decode_action(), decode_control(), history_action(), make_observation(), ObservationHistory (+41 more)
+Cohesion: 0.06
+Nodes (49): baseline_action(), decode_action(), decode_control(), history_action(), make_observation(), vertical_acceleration(), wrap_angle(), flat_motion_command() (+41 more)
 
 ### Community 8 - "gazebo_env.py"
 Cohesion: 0.04
-Nodes (41): 1. ID 3-Map Summary (`ALL_3_MAPS`: `long_hall`, `ramp_7cm`, `pothole_2cm`), 2. OOD 4-Scenario Robustness (`ALL_OOD_SCENARIOS` & Per-Scenario), 3. World Model & Training Convergence, 4. Fairness & Confounds Disclosure, NinoAI vs `torque-add_rl_2` Fair Head-to-Head Benchmark Report, 1. ID 3-Map Summary (`ALL_3_MAPS`: `long_hall`, `ramp_7cm`, `pothole_2cm`), 2. OOD 4-Scenario Robustness (`ALL_OOD_SCENARIOS` & Per-Scenario), 3. World Model & Training Convergence (+33 more)
+Nodes (38): 1. ID 3-Map Summary (`ALL_3_MAPS`: `long_hall`, `ramp_7cm`, `pothole_2cm`), 2. OOD 4-Scenario Robustness (`ALL_OOD_SCENARIOS` & Per-Scenario), 3. World Model & Training Convergence, 4. Fairness & Confounds Disclosure, NinoAI vs `torque-add_rl_2` Fair Head-to-Head Benchmark Report, _build_privileged_obs(), CausalCorridorEstimator, CorridorEstimatorConfig (+30 more)
 
-### Community 9 - "test_option_b_workflow.py"
-Cohesion: 0.11
-Nodes (46): NinoAIExperimentConfig, _atomic_write_text(), _train_temporal_encoder(), _build_arm_runtime(), _atomic_save_npz(), _atomic_save_torch(), build_randomized_collect_plan(), build_randomized_rl_schedule() (+38 more)
+### Community 9 - "gazebo_trainer.py"
+Cohesion: 0.04
+Nodes (92): 0.2 Năm giai đoạn huấn luyện trong `gazebo_trainer.py`, NinoAIExperimentConfig, _atomic_write_text(), BestConvergenceTracker, _build_quality_report_markdown(), evaluate_quality_gates(), _get_mean(), main() (+84 more)
 
 ### Community 10 - "launch_ros_substitutions"
 Cohesion: 0.15
 Nodes (3): generate_launch_description(), generate_launch_description(), generate_launch_description()
 
 ### Community 11 - "residual_ready_eval_only.py"
-Cohesion: 0.04
-Nodes (51): DecisionInputNotReady, require_uninhibited_transition(), build_dr_world_sdf(), classical_request(), configuration(), environment(), __init__(), fingerprint() (+43 more)
+Cohesion: 0.11
+Nodes (18): job(), compare(), evaluate(), execute(), protocol(), test_actual_unreleased_gate_before_root_or_source(), test_resource_lock_prevents_two_coordinators(), test_unknown_condition_cannot_create_backend() (+10 more)
 
-### Community 12 - "test_recovery_training.py"
-Cohesion: 0.10
-Nodes (38): inspect_recovery_checkpoint(), QualifiedRecoveryBank, RecoverySmokeRequest, require_live_qualification(), smoke_protocol(), _learn(), main(), restore_checkpoint() (+30 more)
+### Community 12 - "sha"
+Cohesion: 0.05
+Nodes (86): actor_steps(), CampaignEnv, CampaignStop, file_manifest(), _on_rollout_end(), _on_rollout_start(), write_checkpoint(), sources() (+78 more)
 
 ### Community 13 - "hashlib"
-Cohesion: 0.03
-Nodes (93): audit_replay(), classical_request(), CommonScore, configuration(), environment(), __init__(), reset(), step() (+85 more)
+Cohesion: 0.04
+Nodes (86): audit_replay(), classical_request(), CommonScore, configuration(), environment(), __init__(), reset(), step() (+78 more)
 
-### Community 14 - "collector_resilient.py"
-Cohesion: 0.08
-Nodes (35): load_signals(), digest(), load(), main(), prepare(), ready(), required_topics(), save() (+27 more)
+### Community 14 - "residual_guided_td3.py"
+Cohesion: 0.06
+Nodes (61): audit_replay(), LearningScore, require_identity(), zero_initialize(), checkpoint(), evaluate(), fingerprint(), main() (+53 more)
 
 ### Community 15 - "residual_reliable_td3.py"
-Cohesion: 0.03
-Nodes (101): checkpoint_check(), compare(), configuration(), coverage_summary(), critic_audit(), evaluate(), execute(), fingerprint() (+93 more)
+Cohesion: 0.06
+Nodes (62): inspect_checkpoint(), checkpoint(), run(), _on_rollout_end(), _on_step(), step(), step(), configuration() (+54 more)
 
-### Community 16 - "json"
-Cohesion: 0.02
-Nodes (133): quaternion_rpy(), vertical_acceleration(), generate(), generate(), stat(), freeze_diagnostic(), gui_metadata(), identify_hardware() (+125 more)
+### Community 16 - "argparse"
+Cohesion: 0.03
+Nodes (96): main(), _resolve_src_pkg_dir(), quaternion_rpy(), vertical_acceleration(), compare_main(), main(), main(), load_run() (+88 more)
 
 ### Community 17 - "isolated_acquisition.py"
-Cohesion: 0.07
-Nodes (11): CommandTimeout, main(), main(), main(), finite_json(), main(), main(), ObserverShutdown (+3 more)
-
-### Community 18 - "test_governor_foundations.py"
-Cohesion: 0.25
-Nodes (5): failure_record(), test_aborted_evaluation_is_not_a_success_or_a_zero_impact_episode(), test_candidate_cannot_run_with_wrong_world_or_unverified_model(), test_confirmation_rejects_isolated_spike_but_not_sustained_disturbance(), test_incomplete_replay_is_not_reported_as_zero_false_triggers()
-
-### Community 19 - "recovery_v5_contract.py"
 Cohesion: 0.06
-Nodes (35): _body_to_wheels(), _clamp(), end_flags(), EndFlags, EndReason, _hash(), Health, MissionReference (+27 more)
+Nodes (6): CommandTimeout, main(), main(), SensorMonitor, main(), SimulationReadiness
 
-### Community 20 - "sha"
+### Community 18 - "3. So sánh các Lượt chạy Policy Đóng băng (`B0`, `B1`, `B4`, `B8`)"
 Cohesion: 0.10
-Nodes (35): CampaignOperations, CampaignStop, file_manifest(), _on_rollout_start(), write_checkpoint(), read_json(), require_manifest(), sha() (+27 more)
+Nodes (20): 1.1 Sổ cái toàn bộ campaign đã ghi nhận (`[tính lại từ artifact]`), 1.2 Kiểm định chất lượng nguồn (QC) và danh mục artifact thiếu, 1. Bảng Nguồn, Định danh Contract và Xác minh Thực thi, 2.1 Tổng hợp huấn luyện theo khối bước (`[tính lại từ artifact]`), 2.2 Chẩn đoán 3 vấn đề cốt lõi từ reward, loss, Q, `alpha_SAC` và hành động, 2. Chẩn đoán Quá trình Huấn luyện Recurrent SAC, 3.1 Kiểm tra điều kiện công bằng (`benchmark-checklist`), 3.2 Tổng hợp kiểm định ghép cặp (`B4/B8 vs B0/B1`) trên cả 5 suite Gazebo (`[tính lại từ artifact]`) (+12 more)
+
+### Community 19 - "recovery_v5_campaign.py"
+Cohesion: 0.04
+Nodes (69): _cable_obstacle(), _pothole_obstacle(), prepare(), require_bank(), sample_layout(), _sample_v5_obstacles(), v5_sources(), build_model_v5() (+61 more)
+
+### Community 20 - "pi_stop_validation_runner.py"
+Cohesion: 0.09
+Nodes (36): fixture_patches(), main(), run(), software_report(), synthetic_summary(), synthetic_timing(), verified_report(), compare() (+28 more)
 
 ### Community 21 - "common_training_studio_v2.py"
 Cohesion: 0.03
-Nodes (107): budget(), identity(), inspect_checkpoint(), profiles(), require_disk(), require_resume(), validate_request(), budget() (+99 more)
+Nodes (113): budget(), identity(), inspect_checkpoint(), profiles(), require_disk(), require_resume(), validate_request(), budget() (+105 more)
 
-### Community 22 - "sim_chain_dynamics_audit.py"
-Cohesion: 0.15
-Nodes (26): align_raw(), indexed_channels(), recovery_fit(), specification(), align_raw(), fixture_cell(), native_row(), raw() (+18 more)
+### Community 22 - "test_pi_screen.py"
+Cohesion: 0.06
+Nodes (51): configuration(), environment(), fixture_backend(), neutral_parity(), verify_transition(), PiScreenBackend, configuration(), environment() (+43 more)
 
 ### Community 23 - ".agents/skills/statechart/scripts/test/config-fuzz.test.ts"
-Cohesion: 0.11
-Nodes (18): BREAKS, COMMENTS, GAPS, here, INSERTS, isRecord(), KEYWORDS, MODEL (+10 more)
+Cohesion: 0.06
+Nodes (40): isListField(), ListField, NAME, readConfig(), Section, SECTIONS, shown(), Token (+32 more)
 
 ### Community 24 - "recovery_v4_contract.py"
-Cohesion: 0.08
-Nodes (61): Kết quả kiểm nghiệm software, Action và projection, Reward và outcome, end_flags(), EndFlags, EndReason, _hash(), Health (+53 more)
+Cohesion: 0.07
+Nodes (60): Kết quả kiểm nghiệm software, Action và projection, Reward và outcome, end_flags(), EndFlags, EndReason, _hash(), Health (+52 more)
 
 ### Community 25 - "run_governor_h2_replication.py"
-Cohesion: 0.05
-Nodes (75): validate_settings(), analyze_run(), approach_check(), approach_pairs(), estimate(), evaluate(), extract_metrics(), observed() (+67 more)
+Cohesion: 0.04
+Nodes (84): validate_settings(), analyze(), diagnostic_window(), estimate(), report(), timing(), analyze_run(), approach_check() (+76 more)
 
-### Community 26 - "obstacle_authority_runner.py"
-Cohesion: 0.14
-Nodes (19): installation_parity(), main(), next_slot(), qualify(), require_test_report(), review_slot(), run_next(), verify_world() (+11 more)
+### Community 26 - "prestop_authority_runner.py"
+Cohesion: 0.09
+Nodes (34): compare(), configuration(), draft_path(), draft_plan(), environment(), _prepare(), reset(), step() (+26 more)
 
 ### Community 27 - "test_governor_h2_executor.py"
-Cohesion: 0.10
-Nodes (17): accepted_release(), no_real_processes(), forbidden(), test_collector_distinguishes_censored_failure_from_integrity_and_collects_fixed_window(), test_exact_16_slots_in_locked_order_committed_before_each_fake_cold_start(), fake(), test_integrity_failure_stops_without_retry_and_keeps_remaining_slots(), test_interruption_or_adapter_error_finalizes_ledger_without_a_retry() (+9 more)
+Cohesion: 0.08
+Nodes (18): make_schedule(), accepted_release(), bundle(), FakeProcess, no_real_processes(), forbidden(), protocol(), test_collector_distinguishes_censored_failure_from_integrity_and_collects_fixed_window() (+10 more)
 
 ### Community 28 - "agent/skills/statechart/scripts/test/chart.test.ts"
-Cohesion: 0.07
-Nodes (47): Lines, parseDot(), parseState(), unescapeDot(), markTexts(), readCounterexample(), readMarks(), ruleNames() (+39 more)
+Cohesion: 0.11
+Nodes (34): Lines, linesOf(), parseDot(), parseState(), unescapeDot(), markTexts(), readMarks(), ruleNames() (+26 more)
 
-### Community 29 - "hashlib"
-Cohesion: 0.02
-Nodes (110): CausalPlanarEstimator, DriveReadinessBackend, compare(), evaluate(), execute(), fingerprint(), main(), protocol() (+102 more)
+### Community 29 - "gain_context.py"
+Cohesion: 0.08
+Nodes (30): DriveReadinessBackend, evaluate(), configuration(), environment(), __init__(), reset(), stamp(), step() (+22 more)
 
 ### Community 30 - ".agents/skills/statechart/scripts/ir.ts"
-Cohesion: 0.08
-Nodes (79): fenced(), forever(), report(), stepsOf(), Answers, append(), Arrow, ascending() (+71 more)
+Cohesion: 0.14
+Nodes (37): fenced(), forever(), report(), stepsOf(), Answers, Bug, count(), defaultState() (+29 more)
 
 ### Community 31 - "Profile tham số TD3"
 Cohesion: 0.08
@@ -1007,19 +1022,19 @@ Nodes (55): hardware_residual_scale, projection_required, schema, actor_lr, batc
 
 ### Community 32 - "effort_drive.py"
 Cohesion: 0.05
-Nodes (24): Những gì đã kiểm và sửa, ControlTimingWindow, EffortDrive, clamp(), integrate_wheel_odometry(), limit_effort_commands(), wheel_angular_targets(), conditional_integral() (+16 more)
+Nodes (23): Những gì đã kiểm và sửa, ControlTimingWindow, EffortDrive, main(), clamp(), integrate_wheel_odometry(), limit_effort_commands(), wheel_angular_targets() (+15 more)
 
 ### Community 33 - ".agents/skills/statechart/scripts/frontends/messages.ts"
-Cohesion: 0.14
-Nodes (17): firstLine(), pad(), PREFIX, printed(), render(), runtime(), linesOf(), cutMessage() (+9 more)
+Cohesion: 0.27
+Nodes (8): firstLine(), pad(), PREFIX, printed(), render(), runtime(), PART, plain()
 
-### Community 34 - "test_isolated_acquisition.py"
-Cohesion: 0.13
-Nodes (16): FrameWriter, read_frames(), validate_episode(), capture_sensor_qos(), compose_view(), decode(), test_paused_clock_boundary_pre_reset_rows_retained_raw_never_supply_view(), scope() (+8 more)
+### Community 34 - "gain_baseline_qualification.py"
+Cohesion: 0.10
+Nodes (21): compare(), execute(), fingerprint(), main(), protocol(), release_ready(), release_record(), retained_failure() (+13 more)
 
 ### Community 35 - "test_coverage_study_v2.py"
-Cohesion: 0.05
-Nodes (62): build(), CoverageTD3, checkpoint_check(), compare(), configuration(), coverage_summary(), critic_audit(), evaluate() (+54 more)
+Cohesion: 0.10
+Nodes (35): compare(), configuration(), critic_audit(), evaluate(), execute(), fingerprint(), full_snapshot(), visit() (+27 more)
 
 ### Community 36 - "Cấu hình slam"
 Cohesion: 0.04
@@ -1029,13 +1044,13 @@ Nodes (51): angle_variance_penalty, base_frame, ceres_dogleg_type, ceres_linear_
 Cohesion: 0.09
 Nodes (26): wait_for_coverage(), wait_for_quiescent_timestamp(), EpisodeTrajectory, _finite_xy(), main(), path_metrics(), read_track(), time_weights() (+18 more)
 
-### Community 38 - "prepare_governor_contact_sequence.py"
+### Community 38 - "obstacle_authority_runner.py"
 Cohesion: 0.11
-Nodes (24): asof(), covered(), balance(), main(), metrics(), sha(), write(), analyze() (+16 more)
+Nodes (24): c1_manifold(), assess(), append(), evaluate_attempt(), installation_parity(), main(), next_slot(), qualify() (+16 more)
 
-### Community 39 - "test_improvements.py"
-Cohesion: 0.19
-Nodes (14): method(), test_adaptive_terrain_advances_only_after_rolling_success_gate(), test_adaptive_terrain_checkpoint_state_round_trip(), test_adaptive_terrain_randomizes_mixed_features_across_path(), test_automatic_phase_schedule_boundaries_and_resume(), test_challenge_centers_cover_full_wheel_span_without_exceeding_it(), test_challenge_tracker_includes_only_traversable_episode_geometry(), test_default_field_capacity_randomization_and_spacing() (+6 more)
+### Community 39 - "EpisodeLifecycle"
+Cohesion: 0.11
+Nodes (17): EpisodeLifecycle, fingerprint(), main(), protocol(), qualify(), release_ready(), release_record(), retained_failure() (+9 more)
 
 ### Community 40 - "Cấu hình combined flat curriculum"
 Cohesion: 0.04
@@ -1065,9 +1080,9 @@ Nodes (50): reward, action_rate_weight, alignment_weight, attitude_pitch_thresho
 Cohesion: 0.04
 Nodes (50): reward, action_rate_weight, alignment_weight, attitude_pitch_threshold_rad, attitude_roll_threshold_rad, attitude_weight, body_rate_clip_sigma, body_rate_weight (+42 more)
 
-### Community 47 - ".agents/skills/statechart/scripts/passes/annotate.ts"
-Cohesion: 0.17
-Nodes (21): findLoop(), findTrace(), hasRule(), Lasso, Mark, Past, PastState, pastState() (+13 more)
+### Community 47 - ".agents/skills/statechart/scripts/ir.ts"
+Cohesion: 0.12
+Nodes (40): append(), Arrow, ascending(), byText(), Chart, ChartState, ChartStep, Condition (+32 more)
 
 ### Community 48 - "Cấu hình pilot"
 Cohesion: 0.04
@@ -1077,13 +1092,9 @@ Nodes (50): reward, action_rate_weight, alignment_weight, attitude_pitch_thresho
 Cohesion: 0.05
 Nodes (5): NinoFlatContactProbe, stream, NinoFlatResetProbe, lastTime, stream
 
-### Community 50 - "MapImageProcessor"
-Cohesion: 0.06
-Nodes (7): MapImageProcessor, on_cancel(), make_path_row(), on_generate(), on_name_change(), _on_done(), run_generation()
-
-### Community 51 - "training_storage.py"
-Cohesion: 0.17
-Nodes (18): digest(), main(), _plan(), prune_completed_job(), read(), safe_file(), save(), simulation_lock() (+10 more)
+### Community 51 - "ros__parameters"
+Cohesion: 0.07
+Nodes (27): effort_drive, ros__parameters, accept_cmd_vel, accept_torque, base_frame_id, command_timeout, control_rate, integral_limit (+19 more)
 
 ### Community 52 - "Cấu hình factory floor pi"
 Cohesion: 0.04
@@ -1091,11 +1102,11 @@ Nodes (47): action_mode, adaptive_terrain, enabled, evaluation_features, initial
 
 ### Community 53 - "fixture"
 Cohesion: 0.05
-Nodes (27): fixture, discovery_quiet_s, domain_id, final_drain_quiet_s, handshake_messages, handshake_stamp_ns, maximum_pause_duration_s, maximum_pause_start_lag_s (+19 more)
+Nodes (28): fixture, discovery_quiet_s, domain_id, final_drain_quiet_s, handshake_messages, handshake_stamp_ns, maximum_pause_duration_s, maximum_pause_start_lag_s (+20 more)
 
-### Community 54 - "pathlib"
-Cohesion: 0.03
-Nodes (88): decoded(), metadata(), metadata_topic_mismatches(), records(), source_header(), sqlite_readonly(), bag_command(), inspect_bag() (+80 more)
+### Community 54 - "test_studio.py"
+Cohesion: 0.12
+Nodes (16): render_recipe(), validate_connection(), database(), register(), sessions(), bundle(), main(), remote_command() (+8 more)
 
 ### Community 55 - "Cấu hình gui data control"
 Cohesion: 0.05
@@ -1106,8 +1117,8 @@ Cohesion: 0.05
 Nodes (46): collision_monitor, ros__parameters, nino_command_gate, ros__parameters, base_frame_id, base_shift_correction, cmd_vel_in_topic, cmd_vel_out_topic (+38 more)
 
 ### Community 57 - "load"
-Cohesion: 0.19
-Nodes (15): finite(), load(), PostManifoldPlan, reference_preview(), __init__(), decide(), packet(), test_budget_has_twelve_unique_cells_zero_authority_and_no_ki_confounds() (+7 more)
+Cohesion: 0.22
+Nodes (14): finite(), load(), PostManifoldPlan, reference_preview(), decide(), packet(), test_budget_has_twelve_unique_cells_zero_authority_and_no_ki_confounds(), test_draft_rejects_budget_factor_and_gate_mutations() (+6 more)
 
 ### Community 58 - "Cấu hình stm32 usb collection"
 Cohesion: 0.04
@@ -1159,47 +1170,47 @@ Nodes (46): reward_v2, applied_torque_scale_nm, attitude_weight, body_rate_weigh
 
 ### Community 70 - "FactoryVelocityBackend"
 Cohesion: 0.08
-Nodes (18): FactoryVelocityBackend, simulation_seconds(), stamp(), TaskBackend, config(), test_episode_budget_is_enforced_before_new_launch(), test_factory_contract_is_distinct_from_hardware_and_old_fixture(), test_lost_ack_requires_full_independent_clock_proof_and_no_retry() (+10 more)
+Nodes (19): FactoryVelocityBackend, simulation_seconds(), stamp(), repo(), config(), TaskBackend, config(), test_episode_budget_is_enforced_before_new_launch() (+11 more)
 
-### Community 71 - "ReferenceLimits"
-Cohesion: 0.33
-Nodes (9): ReferenceLimits, AcceptedCommonReference, test_baseline_direction_reversal_keeps_slew_and_reports_transient(), test_constant_negative_residual_cannot_accumulate_or_reverse_forward_baseline(), test_policy_does_not_change_independent_baseline_trace(), test_projection_retains_boolean_health_validation_and_optional_history_default(), test_reset_removes_independent_baseline_and_residual_history(), test_accepted_common_never_changes_baseline_yaw() (+1 more)
+### Community 71 - "main"
+Cohesion: 0.10
+Nodes (11): drive_profile(), main(), endpoint_snapshot(), event(), gate_enable(), healthy(), publish(), request_enable() (+3 more)
 
 ### Community 72 - "load_config"
 Cohesion: 0.05
-Nodes (30): ImportTest, validate_action_mode(), initialize_speed_yaw_actor(), HistoryActorCriticPolicy, HistoryFeatures, policy_spec(), arguments(), main() (+22 more)
+Nodes (44): ImportTest, action_size(), validate_action_mode(), validate_model(), initialize_actor(), initialize_speed_yaw_actor(), policy_spec(), arguments() (+36 more)
 
-### Community 73 - "test_recovery_v2.py"
-Cohesion: 0.10
-Nodes (23): StartBudget, FamilyCurriculum, EstimatedGoalReference, RewardSettings, test_initial_alignment_uses_causal_estimate_without_relaxing_budget(), point(), scorer(), test_backout_never_clears_and_timeout_is_not_recovered() (+15 more)
-
-### Community 74 - "prestop_authority_runner.py"
+### Community 73 - "recovery_bank.py"
 Cohesion: 0.09
-Nodes (34): compare(), configuration(), draft_path(), draft_plan(), environment(), _prepare(), reset(), step() (+26 more)
+Nodes (35): configuration(), prepare(), sample_layout(), write_world(), StartBudget, ConnectedRamp, test_steady_grade_speed_and_macro_attitude_are_not_disturbances(), actual_mesh() (+27 more)
 
-### Community 75 - ".compose"
-Cohesion: 0.24
-Nodes (6): body_to_wheels(), feature_frame(), pair(), project(), wheels_to_body(), ResidualTests
+### Community 74 - ".run_step"
+Cohesion: 0.15
+Nodes (3): ObservationHistory, StallWindow, TestEnvironmentContract
+
+### Community 75 - "residual_velocity.py"
+Cohesion: 0.04
+Nodes (39): create_shadow_node(), __init__(), joint_pair(), main(), actor_contract(), body_to_wheels(), feature_frame(), FeatureHistory (+31 more)
 
 ### Community 76 - "td3_experiment_matrix.py"
-Cohesion: 0.12
-Nodes (21): summarize_multi_seed_results(), canonical_sha256(), check_profile_within_bounds(), compare_experiment_arms(), evaluate_deployment_gates(), evaluate_tuning_readiness(), load_matrix(), main() (+13 more)
+Cohesion: 0.15
+Nodes (18): canonical_sha256(), check_profile_within_bounds(), compare_experiment_arms(), evaluate_deployment_gates(), evaluate_tuning_readiness(), load_matrix(), main(), matrix_path() (+10 more)
 
 ### Community 77 - "Pi keyboard"
 Cohesion: 0.10
 Nodes (12): CommandGate, main(), KeyboardState, KeyboardTeleop, main(), CommandSelection, test_release_stops_even_with_periodic_publishing(), test_reverse_turn_and_unknown_keys() (+4 more)
 
-### Community 79 - "test_recovery_campaign.py"
-Cohesion: 0.13
-Nodes (31): build_model(), algorithm(), CampaignRequest, inspect_checkpoint(), ReadyBank, train(), test_campaign_preserves_requested_family_order_and_default(), test_campaign_rejects_invalid_family_subsets() (+23 more)
+### Community 79 - "replace"
+Cohesion: 0.06
+Nodes (61): test_command_acceleration_allowance_and_body_stall_limit(), test_full_profile_remains_full_speed_but_checks_faults(), test_pulse_reaches_target_before_recovery(), test_rearm_does_not_require_cruising_at_098(), test_stale_invalid_and_stall_are_latched_before_output(), test_sustained_braking_then_recovery_and_hysteresis(), test_tilt_gravity_and_invalid_hold_settings(), test_zero_reference_cannot_be_overridden_by_minimum_forward() (+53 more)
 
 ### Community 81 - "ref_node_fs"
-Cohesion: 0.04
-Nodes (48): commanderPackagePath, currentInstallKey(), ensureDependenciesInstalled(), installKeyPath, nodeModulesDirectory, checker, killGroup(), messageOf() (+40 more)
+Cohesion: 0.03
+Nodes (59): commanderPackagePath, currentInstallKey(), ensureDependenciesInstalled(), installKeyPath, nodeModulesDirectory, checker, killGroup(), messageOf() (+51 more)
 
-### Community 82 - "PlannedCommonAdapterV2"
-Cohesion: 0.17
-Nodes (6): 13. The actual reward being trained, CommonScoreV2, reset(), step(), PlannedCommonAdapterV2, reset()
+### Community 82 - "CoverageTD3"
+Cohesion: 0.10
+Nodes (15): build(), CoverageTD3, checkpoint_check(), tensor_tree_equal(), checkpoint_check(), coverage_summary(), tensor_tree_equal(), train_learner() (+7 more)
 
 ### Community 83 - "reward"
 Cohesion: 0.05
@@ -1213,41 +1224,41 @@ Nodes (3): Session, State, ProtocolTests
 Cohesion: 0.05
 Nodes (39): abi_sha256, action, algorithm, batch_size, buffer_size, exploration_sigma, gamma, gradient_steps (+31 more)
 
-### Community 86 - "test_unknown_step_runtime.py"
-Cohesion: 0.21
-Nodes (19): _angle(), PhysicalSample, TraversalScore, test_v5_1_latched_recovery_never_reopens_after_recovered(), mk(), sample(), settings(), test_arrival_requires_whole_geometry_and_continuous_actual_stop() (+11 more)
+### Community 86 - "reward"
+Cohesion: 0.07
+Nodes (27): reward, cmd_rate_scale_m_s2, cmd_rate_weight, corridor_m, cross_scale_m, cross_weight, failure_penalty, heading_scale_rad (+19 more)
 
-### Community 87 - "configuration"
-Cohesion: 0.17
-Nodes (21): configuration(), sample_layout(), write_world(), ConnectedRamp, test_steady_grade_speed_and_macro_attitude_are_not_disturbances(), generated_floor(), test_post_hole_flat_apron_does_not_split_a_drive_tyre_at_an_artificial_y_seam(), emitted_mesh() (+13 more)
+### Community 87 - "test_collect_real_data.py"
+Cohesion: 0.13
+Nodes (17): bag_command(), inspect_bag(), load_config(), make_bag(), test_bag_keeps_every_count_duplicate_and_backwards_time(), test_check_creates_no_session_and_does_not_launch_processes(), test_child_shutdown_escalation_is_reported(), test_custom_motor_topics_cannot_be_silently_omitted() (+9 more)
 
 ### Community 88 - "goal_checkpoint_evaluation.py"
-Cohesion: 0.09
-Nodes (20): EvaluationDeadline, evaluator_sources(), main(), matrix(), now(), policy_signature(), protocol(), read() (+12 more)
+Cohesion: 0.13
+Nodes (20): EvaluationDeadline, evaluator_sources(), main(), matrix(), now(), policy_signature(), preflight(), protocol() (+12 more)
 
 ### Community 89 - "Cấu hình pilot"
 Cohesion: 0.05
 Nodes (38): action_mode, challenge_tracking, robot_clearance_margin_m, robot_contact_margin_m, control_hz, device, fixed_terrain_challenges, goal_capture_on_crossing (+30 more)
 
 ### Community 90 - "Pi state monitor"
-Cohesion: 0.19
-Nodes (16): field_at(), number(), rpy_degrees(), stamp_ns(), StateStore, summarize(), xyz(), joints() (+8 more)
+Cohesion: 0.12
+Nodes (23): display(), encode(), field_at(), main(), callback_for(), receive(), number(), Recorder (+15 more)
 
 ### Community 91 - "Cấu hình residual reliable eval"
 Cohesion: 0.05
 Nodes (37): abi_sha256, action, checkpoint_sha256, 11, 22, 33, evaluation_order, arm (+29 more)
 
-### Community 92 - "job"
-Cohesion: 0.04
-Nodes (79): job(), compare(), execute(), fingerprint(), main(), fixture_patches(), run(), synthetic_summary() (+71 more)
+### Community 92 - "pi_screen_runner.py"
+Cohesion: 0.08
+Nodes (39): compare(), execute(), fingerprint(), main(), fixture_patches(), run(), synthetic_summary(), synthetic_timing() (+31 more)
 
 ### Community 93 - "Cấu hình navigation"
 Cohesion: 0.05
 Nodes (37): ros__parameters, alpha1, alpha2, alpha3, alpha4, alpha5, always_reset_initial_pose, beam_skip_distance (+29 more)
 
 ### Community 94 - "agent/skills/statechart/scripts/run.ts"
-Cohesion: 0.09
-Nodes (50): boundRun(), chartRun(), configText(), readChecks(), readSpec(), readVerdict(), CHART_STATES, ConfigSection (+42 more)
+Cohesion: 0.06
+Nodes (67): boundRun(), chartRun(), configText(), readConfig(), readCounterexample(), readChecks(), readSpec(), readVerdict() (+59 more)
 
 ### Community 95 - "Deep Research để thiết kế lại policy, reward và quy trình học của Nino"
 Cohesion: 0.08
@@ -1257,25 +1268,25 @@ Nodes (24): 10. Phạm vi và cách đọc gói kèm, 1. Nhiệm vụ nghiên c�
 Cohesion: 0.19
 Nodes (27): decision(), governors(), synthetic_batch(), test_added_time_clearly_above_budget_fails_and_overlap_is_inconclusive(), test_analysis_of_offline_plan_stays_inconclusive_and_does_not_modify_input(), test_arrival_failure_stays_counted_even_with_censored_metrics(), test_bootstrap_resamples_intact_pairs_and_equal_weights_blocks_not_frames(), test_clearly_insufficient_or_harmful_primary_fails() (+19 more)
 
-### Community 97 - "generate_factory_floor_lab.py"
-Cohesion: 0.15
-Nodes (17): add_display_items(), box_pair(), depression_surface(), floor_tiles(), friction(), generate(), main(), make_world() (+9 more)
+### Community 97 - "reward"
+Cohesion: 0.07
+Nodes (27): reward, cmd_rate_scale_m_s2, cmd_rate_weight, corridor_m, cross_scale_m, cross_weight, failure_penalty, heading_scale_rad (+19 more)
 
 ### Community 98 - "numpy"
-Cohesion: 0.03
-Nodes (118): metadata_for_view(), integrate(), interpolate(), interpolation_stamps(), native_slip_trace(), replay_native_trace(), slip_square(), synchronized_series() (+110 more)
+Cohesion: 0.04
+Nodes (87): integrate(), interpolate(), interpolation_stamps(), replay_native_trace(), slip_square(), synchronized_series(), synchronized_windows(), crossing_time() (+79 more)
 
 ### Community 99 - "OperatingEnvelope"
 Cohesion: 0.04
-Nodes (63): CandidateProfile, _canonicalize(), contract_identity(), GovernorDecision, is_finite_number(), OperatingEnvelope, RiskBreakdown, SafetyAction (+55 more)
+Nodes (73): 0.1 Hai luồng xử lý song song và hai điểm giao nhau, 0.3 Bảng chuẩn hóa 18 Feature nhân quả (`contracts.py:18-81`, `history.py:26-138`), 0.4 Công thức từng khâu cốt lõi (đối chiếu trực tiếp mã nguồn), 0.5 Tiêu chí đạt/trượt, `terminated` vs `truncated`, dữ liệu lỗi và ảnh hưởng đến Replay/Bootstrap, 0.6 Ví dụ số kiểm chứng từng bước (Action -> Tốc độ và Mô-men bánh xe), 0. Kiến trúc và Công thức Toán học của NinoAI Gen 1 (`src/nino_ai`), CandidateProfile, GovernorDecision (+65 more)
 
 ### Community 100 - "Cấu hình navigation"
 Cohesion: 0.06
 Nodes (34): allow_reversing, angular_disengage_threshold, angular_dist_threshold, approach_velocity_scaling_dist, curvature_lookahead_dist, desired_linear_vel, forward_sampling_distance, lookahead_dist (+26 more)
 
-### Community 101 - "test_coverage_qualification_adapter.py"
-Cohesion: 0.16
-Nodes (7): condition_metadata(), prepared_training_environment(), QualifiedBackend, test_invalid_or_conflicting_metadata_fails_before_request_or_overwrite(), test_prepared_factory_uses_frozen_wrapper_without_mutating_worker(), test_proxy_delegates_configuration_request_and_response_without_truth_access(), test_real_first_tick_reproduces_failure_and_metadata_only_fix_passes_validator()
+### Community 101 - "reward"
+Cohesion: 0.07
+Nodes (27): reward, cmd_rate_scale_m_s2, cmd_rate_weight, corridor_m, cross_scale_m, cross_weight, failure_penalty, heading_scale_rad (+19 more)
 
 ### Community 102 - "Cấu hình combined flat curriculum"
 Cohesion: 0.06
@@ -1298,28 +1309,28 @@ Cohesion: 0.06
 Nodes (33): action_mode, challenge_tracking, robot_clearance_margin_m, robot_contact_margin_m, control_hz, device, fixed_terrain_challenges, goal_capture_on_crossing (+25 more)
 
 ### Community 107 - "NinoGazeboEnv"
-Cohesion: 0.04
-Nodes (10): frame_from_state(), stamped_reference_valid(), chunk_steps(), GovernorCadence, NinoGazeboEnv, command(), _governor_command(), test_adapter_explicitly_uses_hardware_fields_only() (+2 more)
+Cohesion: 0.05
+Nodes (5): close(), NinoGazeboEnv, _prepare_initial_sensors(), _shutdown_ros_transport(), test_retired_inputs_rejected_before_route_or_ros_setup()
 
 ### Community 108 - "sim_benchmark_decision.py"
-Cohesion: 0.26
-Nodes (14): causal_gain_request(), specification(), summarize_trace(), packet(), test_closed_window_and_small_or_varying_reference_fall_back_to_zero(), test_cost_partition_and_shadow_are_descriptive_not_counterfactual(), test_invalid_sensor_packet_is_not_silently_compensated(), test_partial_or_inconsistent_trace_cannot_become_a_decision() (+6 more)
+Cohesion: 0.13
+Nodes (28): fingerprint(), verified_report(), sources(), fingerprint(), fingerprint(), analyze(), causal_gain_request(), fingerprint() (+20 more)
 
 ### Community 109 - "Cấu hình residual factory td3"
 Cohesion: 0.06
 Nodes (32): backend, accept_torque, calibrated_to_hardware, caster_wheel_damping, control_interval_s, cruise_m_s, horizon_s, kind (+24 more)
 
 ### Community 110 - "sha"
-Cohesion: 0.13
-Nodes (32): transfer(), validate_pair(), validate_software(), atomic_write(), encoded(), transfer(), validate_tests(), preflight() (+24 more)
+Cohesion: 0.18
+Nodes (25): transfer(), validate_pair(), validate_software(), atomic_write(), encoded(), transfer(), validate_tests(), preflight() (+17 more)
 
 ### Community 111 - "Module corridor odometry"
 Cohesion: 0.14
 Nodes (14): ImuEncoderOdometry, wrap(), CorridorOdometry, wall_position(), test_delayed_imu_never_uses_a_future_orientation(), test_encoder_increments_project_slope_and_survive_duplicate_packets(), test_gap_does_not_silently_credit_unknown_motion(), test_missing_imu_orientation_cannot_silently_become_perfect_heading() (+6 more)
 
 ### Community 112 - "test_world_model_governor.py"
-Cohesion: 0.10
-Nodes (27): WorldModelPrediction, _build_val_counterfactual_pairs(), _average_ranks(), CounterfactualPair, _default_trajectory_cost(), evaluate_counterfactual_accuracy(), evaluate_multistep_rollout(), _extract_windows() (+19 more)
+Cohesion: 0.08
+Nodes (27): _readonly_array(), WorldModelPrediction, _build_val_counterfactual_pairs(), _average_ranks(), CounterfactualPair, _default_trajectory_cost(), evaluate_counterfactual_accuracy(), evaluate_multistep_rollout() (+19 more)
 
 ### Community 113 - "DataBridge"
 Cohesion: 0.11
@@ -1329,9 +1340,9 @@ Nodes (4): DataBridge, DemoIO, Workflow, CoordinatorTests
 Cohesion: 0.06
 Nodes (31): nino_speed_governor, ros__parameters, body_rate_trigger_rad_s, confirmation_seconds, enabled, feedback_timeout_seconds, feedback_topic, imu_includes_gravity (+23 more)
 
-### Community 115 - "pi_screen_preflight.py"
-Cohesion: 0.05
-Nodes (50): fixture_backend(), advance(), driver_parity(), fixture(), targets(), input_frame(), Sink, snapshot() (+42 more)
+### Community 115 - "test_gain_drive_kernel.py"
+Cohesion: 0.08
+Nodes (30): test_code_never_creates_command_publisher_or_parameter_write(), fixture_backend(), advance(), kernel_ast_parity(), main(), run(), driver_parity(), fixture() (+22 more)
 
 ### Community 116 - "Cấu hình residual guided baseline"
 Cohesion: 0.06
@@ -1345,21 +1356,21 @@ Nodes (31): actions, evaluation_order, arm, repeat, scenario, evaluation_transit
 Cohesion: 0.06
 Nodes (30): actor, history_frames, max_history_gap_s, privileged_inputs, algorithm, control_interval_s, experiment_contract, hardware_authority (+22 more)
 
-### Community 120 - "test_acquisition_contract.py"
-Cohesion: 0.09
-Nodes (42): check_delivery(), check_status(), create_session(), episode_publisher(), publish(), finalize_view(), Lifecycle, publish_episode() (+34 more)
+### Community 120 - "time"
+Cohesion: 0.04
+Nodes (75): test_observer_lifecycle_and_no_motor_commands(), check_delivery(), check_status(), create_session(), episode_publisher(), publish(), finalize_view(), publish_episode() (+67 more)
 
 ### Community 121 - "Cấu hình residual guided contact"
 Cohesion: 0.06
 Nodes (30): action, command_until_s, estimator, gyro_bias_rad_s, maximum_buffer, maximum_gap_s, functional_proposals, local_progress_marker_m (+22 more)
 
-### Community 122 - "test_recurrent_sac_runtime.py"
-Cohesion: 0.09
-Nodes (13): ReplayTransition, RecurrentActor, RecurrentSAC, RecurrentTwinCritic, SequenceBatch, SequenceReplayBuffer, test_eval_randomized_quality_gates_and_stub_runner(), test_recurrent_sac_learns_state_dependent_policy_and_roundtrips_init_alpha() (+5 more)
+### Community 122 - "RecurrentSAC"
+Cohesion: 0.08
+Nodes (25): 0.7 Đối chiếu sai lệch giữa tài liệu (`docs/ninoai/*.md`) và mã nguồn/cấu hình thực tế, _canonicalize(), contract_identity(), ReplayTransition, _sha256_canonical(), RecurrentActor, RecurrentSAC, RecurrentSACConfig (+17 more)
 
 ### Community 123 - "Module governor cadence"
-Cohesion: 0.11
-Nodes (13): environment(), methods(), test_12_fake_attempts_ledger_before_adapter_and_no_simulation(), fake(), test_actual_environment_step_prefix_advances_exact100ms_and_issues5_commands(), test_full100ms_feature_window_not20ms_and_target_derivative_uses100ms(), test_hard_fault_stops_without_extra_attempt(), test_micro_trace_missing_or_wrong_window_is_not_accepted() (+5 more)
+Cohesion: 0.07
+Nodes (15): environment(), FakeRos, forbid_processes(), methods(), test_12_fake_attempts_ledger_before_adapter_and_no_simulation(), fake(), test_actual_environment_step_prefix_advances_exact100ms_and_issues5_commands(), test_full100ms_feature_window_not20ms_and_target_derivative_uses100ms() (+7 more)
 
 ### Community 124 - "Cấu hình navigation"
 Cohesion: 0.07
@@ -1374,20 +1385,20 @@ Cohesion: 0.07
 Nodes (29): evaluation_control_trace, extends, governor, enabled, execution, parameters, revision, body_rate_trigger_rad_s (+21 more)
 
 ### Community 127 - "test_recovery_reset.py"
-Cohesion: 0.12
-Nodes (26): reanchor(), _set_pose_once(), _verify_reset_observation(), verify_reset_state(), backend(), command(), step(), messages() (+18 more)
+Cohesion: 0.06
+Nodes (39): assess_zero_reset(), DecisionInputNotReady, require_uninhibited_transition(), reanchor(), _set_pose_once(), _verify_reset_observation(), verify_reset_state(), CurrentParameters (+31 more)
 
 ### Community 128 - ".agents/skills/statechart/scripts/test/chart.test.ts"
 Cohesion: 0.06
-Nodes (49): Lines, parseDot(), parseState(), unescapeDot(), markTexts(), readCounterexample(), readMarks(), ruleNames() (+41 more)
+Nodes (46): Lines, linesOf(), parseDot(), parseState(), unescapeDot(), readCounterexample(), actionOf(), cutMessage() (+38 more)
 
-### Community 130 - "OperatingEnvelope"
-Cohesion: 0.09
-Nodes (19): HistoryBatch, PhysicsFeatureVector, _readonly_array(), _CausalConv1dBlock, CausalHistoryBuffer, _coerce_snapshot(), extract_physics_features(), extract_physics_features_from_dict() (+11 more)
+### Community 130 - "test_contracts_history.py"
+Cohesion: 0.15
+Nodes (10): _CausalConv1dBlock, MultiTimescaleEncoder, MultiTimescaleHidden, _make_snapshot(), test_causal_history_buffer_startup_and_resets(), test_feature_schema_ordering_units_scales_and_yaw_consistency_naming(), test_gravity_compensation_and_clipping(), test_gru_and_multi_timescale_encoders_shapes_resets_and_causality() (+2 more)
 
 ### Community 131 - ".agents/skills/statechart/scripts/test/labels.ts"
 Cohesion: 0.06
-Nodes (47): BAD_COLORS, build(), Case, check(), Checked, color(), decoded(), edgeKeys() (+39 more)
+Nodes (48): mark(), BAD_COLORS, build(), Case, check(), Checked, color(), decoded() (+40 more)
 
 ### Community 132 - "Module install"
 Cohesion: 0.11
@@ -1414,12 +1425,12 @@ Cohesion: 0.07
 Nodes (28): challenge_tracking, robot_clearance_margin_m, robot_contact_margin_m, control_hz, device, goal_capture_on_crossing, goal_heading_tolerance_deg, goal_lateral_tolerance_m (+20 more)
 
 ### Community 138 - "map_to_gazebo.py"
-Cohesion: 0.18
-Nodes (8): main(), _resolve_src_pkg_dir(), main(), _resolve_src_pkg_dir(), coords_to_loc(), create_mesh_from_map(), process_map(), process_maps()
+Cohesion: 0.23
+Nodes (6): main(), _resolve_src_pkg_dir(), coords_to_loc(), create_mesh_from_map(), process_map(), process_maps()
 
 ### Community 139 - "convergence.py"
-Cohesion: 0.18
-Nodes (9): _atomic_copy_file(), BestConvergenceTracker, EpisodeMetricsRecord, _format_float(), _fsync_dir(), _json_safe(), _require_finite(), test_best_convergence_tracker_ranking_pruning_and_resume() (+1 more)
+Cohesion: 0.21
+Nodes (12): _atomic_copy_file(), EpisodeMetricsRecord, _format_float(), _fsync_dir(), _json_safe(), _parse_best_info(), _parse_bool(), _parse_csv_row() (+4 more)
 
 ### Community 140 - "Module install linorobot2"
 Cohesion: 0.12
@@ -1430,28 +1441,28 @@ Cohesion: 0.07
 Nodes (26): effort_drive, ros__parameters, accept_cmd_vel, accept_torque, base_frame_id, command_timeout, control_rate, integral_limit (+18 more)
 
 ### Community 142 - "TerrainMemoryStore"
-Cohesion: 0.28
+Cohesion: 0.23
 Nodes (4): TerrainExperienceEntry, TerrainMemoryStore, TerrainQueryResult, test_terrain_memory_crud_staleness_and_confidence()
 
 ### Community 143 - "Module causal source support"
 Cohesion: 0.11
 Nodes (25): contributions(), native_equation(), contrast(), ns(), Query, SourceSeries, approach(), authority() (+17 more)
 
-### Community 144 - "Module flat reactive research"
-Cohesion: 0.14
-Nodes (11): lookup_scenario(), ReactiveReference, scenario_bank(), scenario_cables(), sensor_frame(), SensorHistory, feedback(), state() (+3 more)
+### Community 144 - "collections"
+Cohesion: 0.07
+Nodes (21): stat(), lookup_scenario(), ReactiveReference, scenario_bank(), scenario_cables(), sensor_frame(), SensorHistory, classify() (+13 more)
 
 ### Community 145 - "test_observer_health.py"
-Cohesion: 0.10
-Nodes (16): GovernorLogger, check_sidecar(), observed_callback(), decorate(), wrapped(), ObserverHealth, Clock, test_injected_stage_stall_is_attributed_not_called_idle() (+8 more)
+Cohesion: 0.07
+Nodes (20): Lifecycle, GovernorLogger, main(), IsolatedAcquisition, observed_callback(), decorate(), wrapped(), ObserverHealth (+12 more)
 
 ### Community 146 - "Cấu hình navigation"
 Cohesion: 0.08
 Nodes (26): allow_reversing, approach_velocity_scaling_dist, cost_scaling_dist, cost_scaling_gain, desired_linear_vel, inflation_cost_scaling_factor, lookahead_dist, lookahead_time (+18 more)
 
 ### Community 147 - "test_obstacle_authority_runtime.py"
-Cohesion: 0.10
-Nodes (13): c1_manifold(), assess(), grids(), ContactMailbox, OracleAdapter, OraclePiBackend, packet(), test_adapter_declared_warmup_does_not_latch_but_late_missing_history_does() (+5 more)
+Cohesion: 0.13
+Nodes (9): grids(), ContactMailbox, OraclePiBackend, packet(), test_backend_store_capture_does_not_modify_view_and_uses_raw_receipt(), test_contact_qc_retains_gt_reversal_and_never_infers_body_authority(), test_mailbox_snapshot_copy_receipt_cutoff_capacity_and_cursor(), test_neutral_reference_history_reward_and_deadline_match_parent() (+1 more)
 
 ### Community 148 - "Cấu hình combined flat feedback"
 Cohesion: 0.08
@@ -1467,23 +1478,23 @@ Nodes (56): FakeReaderOptions, BlockerVerdict, Check, CheckDetails, CheckRead, C
 
 ### Community 151 - "agent/skills/statechart/scripts/test/config-fuzz.test.ts"
 Cohesion: 0.06
-Nodes (40): isListField(), ListField, NAME, readConfig(), Section, SECTIONS, shown(), Token (+32 more)
+Nodes (38): isListField(), ListField, NAME, Section, SECTIONS, shown(), Token, tokenizeConfig() (+30 more)
 
 ### Community 152 - "Công cụ td3 training gui"
 Cohesion: 0.09
 Nodes (14): check_pi.sh script, keyboard_teleop.sh script, PYTHONPATH, held_gain_preflight.sh script, PYTHONPATH, pi_screen_preflight.sh script, PYTHONPATH, RMW_IMPLEMENTATION (+6 more)
 
-### Community 153 - "fair_benchmark.py"
-Cohesion: 0.14
-Nodes (25): _build_quality_report_markdown(), evaluate_quality_gates(), _get_mean(), main(), _parse_args(), run_randomized_quality_eval(), summarize_quality_rows(), _atomic_write_csv() (+17 more)
+### Community 153 - "q1_benchmark.py"
+Cohesion: 0.12
+Nodes (32): compute_episode_metrics(), weighted_quantile(), resolve_torque_rl_root(), _aggregate_metrics(), build_q1_markdown_report(), compute_paired_stat_tests(), default_q1_reference_csv(), _episode_metrics_to_q1_row() (+24 more)
 
 ### Community 154 - "test_reset_standstill_gate.py"
 Cohesion: 0.16
 Nodes (9): ResetReadinessError, run_gate(), StandstillGate, FakeRos, sample(), test_bad_feedback_never_contributes_to_quiet_window(), test_bounded_failure_preserves_report_without_retry(), test_lockstep_gate_releases_only_after_continuous_half_second() (+1 more)
 
 ### Community 155 - ".run_step"
-Cohesion: 0.06
-Nodes (19): ChallengeRegion, ChallengeTracker, ImuWindow, StallWindow, require_imu_support(), require_scan(), scan_valid(), TestEnvironmentContract (+11 more)
+Cohesion: 0.07
+Nodes (30): ChallengeRegion, ChallengeTracker, ImuWindow, require_imu_support(), require_scan(), scan_valid(), test_chassis_passing_over_tiny_bump_does_not_count_as_wheel_challenge(), method() (+22 more)
 
 ### Community 156 - "Cấu hình navigation"
 Cohesion: 0.08
@@ -1506,8 +1517,8 @@ Cohesion: 0.08
 Nodes (23): backend, command_until_s, horizon_s, max_episodes, extends, pilot, baseline_scenarios, command_until_s (+15 more)
 
 ### Community 161 - "test_causal_alignment_and_qc.py"
-Cohesion: 0.11
-Nodes (16): align_causal_frames(), ingest(), apply_frozen_normalization(), assign_grouped_splits(), causal_schema_sha256(), compute_normalization_stats(), _extract_wheel_velocities(), _finite_float() (+8 more)
+Cohesion: 0.15
+Nodes (15): align_causal_frames(), ingest(), apply_frozen_normalization(), assign_grouped_splits(), causal_schema_sha256(), compute_normalization_stats(), _extract_wheel_velocities(), _finite_float() (+7 more)
 
 ### Community 162 - ".agents/skills/poteto-mode/scripts/watch-pr/types.ts"
 Cohesion: 0.05
@@ -1517,20 +1528,20 @@ Nodes (56): FakeReaderOptions, BlockerVerdict, Check, CheckDetails, CheckRead, C
 Cohesion: 0.08
 Nodes (25): /imu/data, depth, durability, history, reliability, /motor_fb, depth, durability (+17 more)
 
-### Community 164 - "replace"
-Cohesion: 0.20
-Nodes (14): GovernorSettings, test_negative_delay_rejected(), test_command_acceleration_allowance_and_body_stall_limit(), test_full_profile_remains_full_speed_but_checks_faults(), test_optional_vertical_trigger_ablation_preserves_release_and_faults(), test_optional_wheel_stall_recovery_is_bounded(), test_pulse_reaches_target_before_recovery(), test_rearm_does_not_require_cruising_at_098() (+6 more)
+### Community 164 - "agent/skills/statechart/scripts/backends/plain-text.ts"
+Cohesion: 0.13
+Nodes (19): firstLine(), pad(), plainText(), PREFIX, printed(), render(), runtime(), cutMessage() (+11 more)
 
 ### Community 165 - "math"
-Cohesion: 0.05
-Nodes (53): ImuSampleRecord, _quat_to_euler_and_gravity(), _append_cable_elements(), generate_payload_xacro(), _generate_world_sdf(), GeneratedWorldAssets, PayloadSpec, prepare_world_assets() (+45 more)
+Cohesion: 0.06
+Nodes (63): PhysicsFeatureVector, NominalPathFollower, PathFollowerConfig, _world_privileged_static(), _coerce_snapshot(), extract_physics_features(), extract_physics_features_from_dict(), _linear_accel_body() (+55 more)
 
 ### Community 166 - "assess_capture"
 Cohesion: 0.21
 Nodes (3): assess_capture(), load_catalog(), QualityTests
 
 ### Community 167 - "config_loader.py"
-Cohesion: 0.13
+Cohesion: 0.15
 Nodes (27): _coerce_fields(), _coerce_float(), _construct_unique_mapping(), expected_policy_obs_dim(), GazeboTaskConfig, load_experiment_config(), _parse_envelope(), _parse_gazebo() (+19 more)
 
 ### Community 168 - "Cấu hình navigation"
@@ -1542,8 +1553,8 @@ Cohesion: 0.09
 Nodes (22): actor_inference_calls, feedback_deadline_s, hardware_actions, maximum_support_age_ns, minimum_effect_accepted, observer_ipc_grace_s, observer_start_deadline_s, optimizer_updates (+14 more)
 
 ### Community 171 - "sim_chain_dynamics_audit.py"
-Cohesion: 0.16
-Nodes (28): audit_cell(), fingerprint(), jsonrows(), main(), native_components(), read(), repo(), rms() (+20 more)
+Cohesion: 0.10
+Nodes (54): align_raw(), audit_cell(), fingerprint(), indexed_channels(), jsonrows(), main(), native_components(), read() (+46 more)
 
 ### Community 172 - "Cấu hình navigation"
 Cohesion: 0.09
@@ -1553,9 +1564,9 @@ Nodes (22): plugin, plugin, ros__parameters, plugin, assisted_teleop, backup, be
 Cohesion: 0.09
 Nodes (21): common_bound_m_s, control_interval_s, development_source_stops_s, hardware_actions, horizon_s, inherited_residual_scale_m_s, nominal_steady_m_s, offline_fixture_arms (+13 more)
 
-### Community 174 - "collect_session.py"
-Cohesion: 0.08
-Nodes (15): main(), observe_active_zero(), drive_profile(), main(), endpoint_snapshot(), event(), gate_enable(), healthy() (+7 more)
+### Community 174 - "pilot_state.py"
+Cohesion: 0.14
+Nodes (19): sync_session(), main(), main(), begin(), boot_id(), can_begin(), claim_motion(), digest() (+11 more)
 
 ### Community 176 - "Cấu hình build"
 Cohesion: 0.10
@@ -1582,8 +1593,8 @@ Cohesion: 0.07
 Nodes (27): effort_drive, ros__parameters, accept_cmd_vel, accept_torque, base_frame_id, command_timeout, control_rate, integral_limit (+19 more)
 
 ### Community 182 - "hardware_audit.py"
-Cohesion: 0.11
-Nodes (23): clean(), command_output(), diagnostic_level(), endpoint_data(), extract(), graph_mermaid(), add(), label() (+15 more)
+Cohesion: 0.08
+Nodes (39): clean(), command_output(), diagnostic_level(), endpoint_data(), extract(), graph_mermaid(), add(), label() (+31 more)
 
 ### Community 183 - "Cấu hình residual classical common"
 Cohesion: 0.10
@@ -1654,8 +1665,8 @@ Cohesion: 0.11
 Nodes (19): ppo, activation, actor_layers, batch_size, clip_range, critic_layers, ent_coef, gae_lambda (+11 more)
 
 ### Community 200 - "Nino RL: bám đường, giữ tốc độ và thêm dốc vừa phải"
-Cohesion: 0.20
-Nodes (10): 1. Kết luận, 2. Luồng điều khiển và phạm vi policy, 3. Lỗi có bằng chứng và sửa ở đâu, 4. Nghĩa chính xác của speed stable, 5. Dốc và các loại địa hình, 6. Reward và tune có kiểm soát, 7. Việc tiếp theo và điểm dừng, 8. Kết quả kiểm chứng trong lượt này (+2 more)
+Cohesion: 0.22
+Nodes (9): 1. Kết luận, 2. Luồng điều khiển và phạm vi policy, 4. Nghĩa chính xác của speed stable, 5. Dốc và các loại địa hình, 6. Reward và tune có kiểm soát, 7. Việc tiếp theo và điểm dừng, 8. Kết quả kiểm chứng trong lượt này, 9. Commands kiểm lại offline (+1 more)
 
 ### Community 201 - "Cấu hình pilot"
 Cohesion: 0.11
@@ -1697,9 +1708,9 @@ Nodes (18): adaptive_terrain, add_per_level, bump_radius_m, cable_length_m, cabl
 Cohesion: 0.11
 Nodes (17): device, extends, flat_curriculum, evaluation_stage, fixed_stage, replay_probability, ppo, batch_size (+9 more)
 
-### Community 211 - "RecoveryBankEnv"
-Cohesion: 0.12
-Nodes (5): CampaignEnv, EpisodeRetention, EpisodeAssignment, RecoveryBankEnv, test_retention_preserves_failure_bytes_and_bounds_success_archives()
+### Community 211 - "studio_remote.py"
+Cohesion: 0.17
+Nodes (11): stop_child(), collection_config(), config_root(), validate_metadata(), discovery(), emit(), main(), record() (+3 more)
 
 ### Community 212 - "Cấu hình pilot"
 Cohesion: 0.11
@@ -1709,13 +1720,13 @@ Nodes (18): adaptive_terrain, add_per_level, bump_radius_m, cable_length_m, cabl
 Cohesion: 0.11
 Nodes (18): association_gate_m, bounds_xy_m, correction_gain, enabled, inlier_gate_m, laser_xyz_m, max_age_seconds, max_correction_m (+10 more)
 
-### Community 214 - "hashlib"
-Cohesion: 0.03
-Nodes (161): export_actor(), PortableActor, _on_step(), audit_replay(), LearningScore, require_identity(), zero_initialize(), prepare() (+153 more)
+### Community 214 - "residual_guided_baseline.py"
+Cohesion: 0.07
+Nodes (38): BaselineScore, configuration(), environment(), reset(), evaluate(), fingerprint(), main(), protocol() (+30 more)
 
-### Community 215 - "test_held_gain_candidate.py"
-Cohesion: 0.23
-Nodes (17): HeldGainCandidate, packet(), primed(), support(), test_authority_and_source_faults_immediately_clear_held_state(), test_constant_reference_during_wheel_transient_cannot_update_estimate(), test_epoch_and_explicit_reset_clear_cache_and_trusted_history(), test_finite_history_cannot_identify_static_gain_against_hidden_lag() (+9 more)
+### Community 215 - "test_recovery_v4_integration.py"
+Cohesion: 0.12
+Nodes (15): RecoveryBands, FixtureLifecycle, governor_action(), make_backend(), make_environment(), runtime_configuration(), task_settings(), TaskSettings (+7 more)
 
 ### Community 216 - "agent/skills/poteto-mode/scripts/check-plan.mjs"
 Cohesion: 0.04
@@ -1723,39 +1734,39 @@ Nodes (32): close, closeIndex, h1, HOW_TO_READ_MARKERS, howToRead, lines, PERF_I
 
 ### Community 217 - "pathlib"
 Cohesion: 0.03
-Nodes (97): main(), main(), benchmark_id(), prepare_evaluation_config(), run(), summarize(), initialize_actor(), write_csv() (+89 more)
+Nodes (113): main(), load_config(), merge(), main(), main(), benchmark_id(), compare_summaries(), prepare_evaluation_config() (+105 more)
 
-### Community 218 - "pytest"
-Cohesion: 0.05
-Nodes (34): load(), test_integration_badge_rejects_claim_of_completed_long_training(), test_studio_keeps_baseline_failure_and_smoke_separate_from_long_research(), test_new_design_does_not_reopen_old_allocation_or_claim_measured_timing(), test_sampling_badge_preserves_unknown_and_cannot_release(), test_corrected_offline_badge_preserves_unknown_and_rejects_tamper(), test_first_cell_unknown_is_retained_and_cannot_be_shown_as_success(), write() (+26 more)
+### Community 218 - "json"
+Cohesion: 0.03
+Nodes (74): generate(), generate(), digest(), inspect_media(), make_observation(), save_observation(), session_identity(), main() (+66 more)
 
-### Community 219 - "archive_gt_governor_study.py"
-Cohesion: 0.14
-Nodes (10): main(), route_preview(), load_run(), main(), read_trajectory(), main(), main(), copy() (+2 more)
+### Community 219 - "pathlib"
+Cohesion: 0.04
+Nodes (36): load_config(), remote_path(), emit(), main(), recorder_snapshot(), result_data(), run(), cancel() (+28 more)
 
 ### Community 220 - "Cấu hình navigation"
 Cohesion: 0.12
 Nodes (17): ros__parameters, loopback_simulator, ros__parameters, base_frame_id, base_shift_correction, cmd_vel_in_topic, cmd_vel_out_topic, map_frame_id (+9 more)
 
 ### Community 221 - "test_contact_oracle.py"
-Cohesion: 0.24
-Nodes (10): callback(), receive(), validate_environment_factory_contract(), OracleIntervention, contact(), frame(), test_matching_approach_despite_large_sensor_disturbance(), test_normal_evaluator_cannot_silently_mislabel_oracle_config() (+2 more)
+Cohesion: 0.14
+Nodes (17): callback(), receive(), validate_environment_factory_contract(), ContactGate, environment_factory(), _governor_command(), __init__(), on_oracle_contact() (+9 more)
 
-### Community 222 - "environment"
-Cohesion: 0.60
-Nodes (5): environment(), __init__(), reset(), stamp(), step()
+### Community 222 - "inspect_session"
+Cohesion: 0.17
+Nodes (15): decoded(), metadata(), records(), source_header(), sqlite_readonly(), _arrow_type(), export_session(), strict_fields() (+7 more)
 
-### Community 223 - "pathlib"
-Cohesion: 0.05
-Nodes (20): emit(), main(), recorder_snapshot(), result_data(), run(), cancel(), validate(), stl_vertices() (+12 more)
+### Community 223 - "xml_etree_elementtree"
+Cohesion: 0.07
+Nodes (28): frame_from_state(), stamped_reference_valid(), audit(), transform(), binary_stl_vertices(), compose(), main(), matvec() (+20 more)
 
 ### Community 224 - "reward"
 Cohesion: 0.11
 Nodes (19): reward, action_change_weight, action_weight, corridor_m, cross_scale_m, cross_weight, deadline_s, failure_penalty (+11 more)
 
 ### Community 225 - "slope"
-Cohesion: 0.13
-Nodes (15): initial_xy_proposal_m, initial_yaw_proposal_rad, families, clean, mixed, pothole, short_obstacle, contact_qualified (+7 more)
+Cohesion: 0.12
+Nodes (17): initial_xy_proposal_m, initial_yaw_proposal_rad, families, clean, mixed, short_obstacle, slope, contact_qualified (+9 more)
 
 ### Community 226 - "Cấu hình joystick"
 Cohesion: 0.12
@@ -1802,16 +1813,16 @@ Cohesion: 0.12
 Nodes (16): policy_v2, history_frames, imu_includes_gravity, imu_max_latest_lag_seconds, imu_min_coverage, imu_strict_coverage, imu_topic, imu_wait_timeout_seconds (+8 more)
 
 ### Community 237 - "test_factory_floor_geometry.py"
-Cohesion: 0.07
-Nodes (38): add_goal_hall_visuals(), add_level_apron_visuals(), carve(), carve_on_grid(), coalesced_tiles(), continuous_axes(), floor_model(), geometry_pair() (+30 more)
+Cohesion: 0.05
+Nodes (49): Điều không nên sửa khi chưa có lỗi, add_display_items(), box_pair(), depression_surface(), floor_tiles(), friction(), generate(), main() (+41 more)
 
 ### Community 238 - "agent/skills/poteto-mode/scripts/watch-pr/github.ts"
 Cohesion: 0.13
 Nodes (33): at(), checkDetails(), CommandResult, enumValue(), firstLine(), gateOr(), GhGitHubReader, graphqlArgs() (+25 more)
 
-### Community 239 - "ResidualReference"
-Cohesion: 0.15
-Nodes (7): 8. What TD3 changes on the wheels, Current trained `common103_v2` action, Generic two-action velocity residual, Requested action is followed by projection, ResidualReference, PlannedCommonAdapter, __init__()
+### Community 239 - "training_storage.py"
+Cohesion: 0.17
+Nodes (18): digest(), main(), _plan(), prune_completed_job(), read(), safe_file(), save(), simulation_lock() (+10 more)
 
 ### Community 240 - "Cấu hình pilot"
 Cohesion: 0.12
@@ -1837,9 +1848,9 @@ Nodes (13): ekf_filter_node, ros__parameters, base_link_frame, frequency, imu0, 
 Cohesion: 0.14
 Nodes (14): simple_charging_dock, docking_threshold, external_detection_rotation_pitch, external_detection_rotation_roll, external_detection_rotation_yaw, external_detection_timeout, external_detection_translation_x, external_detection_translation_y (+6 more)
 
-### Community 246 - "recovery_training_contract.py"
-Cohesion: 0.16
-Nodes (13): require_ready(), digest(), SmokeProtocol, change_outcome(), manifest(), readiness(), test_empty_trace_cannot_remove_the_readiness_tail_support_check(), test_faults_and_unclassified_outcomes_cannot_qualify_backend_readiness() (+5 more)
+### Community 246 - "subprocess"
+Cohesion: 0.05
+Nodes (43): test_raw_bag_and_audit_close_without_hardware(), metadata_for_view(), analyze_batch(), clean(), batch(), clearance_time(), decide(), evaluate_results() (+35 more)
 
 ### Community 247 - "Training TD3 sàn sạch và gờ ngày 18/11/2026"
 Cohesion: 0.09
@@ -1883,7 +1894,7 @@ Nodes (12): yaw, x, y, axis_angular, axis_linear, scale_angular, scale_linear, y
 
 ### Community 257 - "agent/skills/poteto-mode/scripts/watch-pr/policy.ts"
 Cohesion: 0.09
-Nodes (43): fakeReader(), activeRows(), applyQueueSnapshot(), assessGitHubMerge(), AUTOMATION_TOKENS, blockerVerdict(), ciBlocker(), classifyPr() (+35 more)
+Nodes (45): fakeReader(), activeRows(), applyQueueSnapshot(), assessGitHubMerge(), AUTOMATION_TOKENS, blockerVerdict(), ciBlocker(), classifyPr() (+37 more)
 
 ### Community 258 - "Cấu hình combined flat curriculum"
 Cohesion: 0.15
@@ -1917,29 +1928,29 @@ Nodes (13): screen, cold_start_each_episode, final_maximum_other_quality_ratio, 
 Cohesion: 0.15
 Nodes (12): algorithm, algorithm_parameters, PPO, extends, batch_size, clip_range, ent_coef, gae_lambda (+4 more)
 
-### Community 266 - "body_reference.py"
-Cohesion: 0.26
-Nodes (10): digest(), inspect_media(), make_observation(), save_observation(), session_identity(), fixture(), test_changed_manifest_unlinked_video_and_invalid_labels_fail_closed(), test_legacy_and_studio_identity_pin_not_raw_qc() (+2 more)
+### Community 266 - "test_pi_stop_validation_context.py"
+Cohesion: 0.11
+Nodes (21): configuration(), environment(), __init__(), reset(), stamp(), step(), identity(), request() (+13 more)
 
 ### Community 267 - ".agents/skills/poteto-mode/scripts/watch-pr/github.ts"
 Cohesion: 0.13
 Nodes (33): at(), checkDetails(), CommandResult, enumValue(), firstLine(), gateOr(), GhGitHubReader, graphqlArgs() (+25 more)
 
 ### Community 268 - "agent/skills/statechart/scripts/test/pipeline.test.ts"
-Cohesion: 0.08
-Nodes (28): checkView(), Inspect, isFunction(), isPlainObject(), isString(), Json, json(), jsonVars() (+20 more)
+Cohesion: 0.09
+Nodes (26): checkView(), Inspect, isFunction(), isPlainObject(), isString(), Json, json(), jsonVars() (+18 more)
 
 ### Community 269 - "agent/skills/statechart/scripts/test/cli.test.ts"
-Cohesion: 0.06
-Nodes (34): firstLine(), pad(), plainText(), PREFIX, printed(), render(), runtime(), linesOf() (+26 more)
+Cohesion: 0.10
+Nodes (14): contents(), corpus, drawn(), fakeBun(), here, launcher, launcherTools(), overBudget() (+6 more)
 
 ### Community 270 - "ros__parameters"
 Cohesion: 0.05
 Nodes (46): collision_monitor, ros__parameters, nino_command_gate, ros__parameters, base_frame_id, base_shift_correction, cmd_vel_in_topic, cmd_vel_out_topic (+38 more)
 
 ### Community 271 - "Nino: project, sensors, control, RL and current evidence"
-Cohesion: 0.06
-Nodes (36): 10. The low-level loop: Sim versus real, 11. What the governor does, 12. RL models and the meaning of a policy, 14. What happens during one training step, 15. Which world and task are actually being used, 16. What has actually been achieved, 17. What real data are for and how they are processed, 18. What Studio and navigation do (+28 more)
+Cohesion: 0.05
+Nodes (42): 10. The low-level loop: Sim versus real, 11. What the governor does, 12. RL models and the meaning of a policy, 14. What happens during one training step, 15. Which world and task are actually being used, 16. What has actually been achieved, 17. What real data are for and how they are processed, 18. What Studio and navigation do (+34 more)
 
 ### Community 272 - "Cấu hình navigation"
 Cohesion: 0.17
@@ -1962,16 +1973,16 @@ Cohesion: 0.17
 Nodes (12): TD3, batch_size, buffer_size, gamma, gradient_steps, learning_rate, learning_starts, policy_delay (+4 more)
 
 ### Community 277 - "test_coverage_sampling.py"
-Cohesion: 0.08
-Nodes (13): CoverageSampler, IndependentReplayBuffer, test_first_step_through_actual_training_wrapper_and_real_validator(), packet(), test_independent_replay_keeps_timeout_semantics_and_global_rng(), test_invalid_packet_fails_without_advancing(), test_sampler_does_not_mutate_global_random_or_reset_counter_between_episodes(), test_warmup_shared_then_one_probe_per_four_open_and_balanced_cycles() (+5 more)
+Cohesion: 0.12
+Nodes (8): CoverageSampler, IndependentReplayBuffer, test_first_step_through_actual_training_wrapper_and_real_validator(), packet(), test_independent_replay_keeps_timeout_semantics_and_global_rng(), test_invalid_packet_fails_without_advancing(), test_sampler_does_not_mutate_global_random_or_reset_counter_between_episodes(), test_warmup_shared_then_one_probe_per_four_open_and_balanced_cycles()
 
 ### Community 279 - ".agents/skills/poteto-mode/scripts/watch-pr/cli.ts"
 Cohesion: 0.09
 Nodes (30): CliOptions, CliRuntime, main(), nonNegativeNumber(), parseArgs(), positiveInteger(), positiveNumber(), prNumber() (+22 more)
 
 ### Community 281 - "export_npz.py"
-Cohesion: 0.20
-Nodes (13): export_ninoai_actor_npz(), _extract_gru_weights(), _extract_sequential_linear_norm_silu(), _gru_step(), _layer_norm(), NumpyNinoAIActor, _prepare_gru_layers(), _resolve_export_components() (+5 more)
+Cohesion: 0.15
+Nodes (17): 1. ID 3-Map Summary (`ALL_3_MAPS`: `long_hall`, `ramp_7cm`, `pothole_2cm`), 2. OOD 4-Scenario Robustness (`ALL_OOD_SCENARIOS` & Per-Scenario), 3. World Model & Training Convergence, 4. Fairness & Confounds Disclosure, NinoAI vs `torque-add_rl_2` Fair Head-to-Head Benchmark Report, export_ninoai_actor_npz(), _extract_gru_weights(), _extract_sequential_linear_norm_silu() (+9 more)
 
 ### Community 282 - "Cấu hình pilot"
 Cohesion: 0.17
@@ -1993,9 +2004,9 @@ Nodes (30): answer(), ATOM, Atom, Case, caseOf(), Claim, claimOf(), COLORS (+22 
 Cohesion: 0.08
 Nodes (30): answer(), ATOM, Atom, Case, caseOf(), Claim, claimOf(), COLORS (+22 more)
 
-### Community 287 - "test_governor_descriptive_survey.py"
-Cohesion: 0.15
-Nodes (16): bundle(), no_processes(), test_exact16_fake_cold_starts_and_no_reuse(), fake(), test_failures_and_missing_values_not_removed_or_zero_filled(), test_integrity_stops_batch_without_retry(), fake(), test_ordinary_failure_counted_no_replacement() (+8 more)
+### Community 287 - "test_flat_targeted_pilot.py"
+Cohesion: 0.12
+Nodes (7): HistoryActorCriticPolicy, HistoryFeatures, script(), test_ablation_preserves_input_and_unselected_component(), test_arrival_loss_cannot_select_an_ablation_as_better(), test_pi_centered_actor_does_not_transfer_critic_or_optimizer(), PolicyTests
 
 ### Community 289 - "recovery_v4_campaign.sh"
 Cohesion: 0.17
@@ -2074,8 +2085,8 @@ Cohesion: 0.07
 Nodes (17): Gather what changed, Ketchup, Visuals, Write the reply, Ketchup video, Render, Slides, Subtitles (+9 more)
 
 ### Community 308 - "agent/skills/poteto-mode/scripts/watch-pr/cli.ts"
-Cohesion: 0.10
-Nodes (30): CliOptions, CliRuntime, main(), nonNegativeNumber(), parseArgs(), positiveInteger(), positiveNumber(), prNumber() (+22 more)
+Cohesion: 0.09
+Nodes (28): CliOptions, CliRuntime, main(), nonNegativeNumber(), parseArgs(), positiveInteger(), positiveNumber(), prNumber() (+20 more)
 
 ### Community 309 - "glob"
 Cohesion: 0.33
@@ -2121,13 +2132,13 @@ Nodes (9): deployment_safety_gates, gate_id, mandatory, title, experiments, froz
 Cohesion: 0.07
 Nodes (17): Gather what changed, Ketchup, Visuals, Write the reply, Ketchup video, Render, Slides, Subtitles (+9 more)
 
-### Community 321 - "config"
-Cohesion: 0.26
-Nodes (8): reset(), TaskScore, info(), test_fixed_deadline_is_terminal_not_timeout(), step(), test_independent_target_cannot_be_changed_by_executed_boost(), test_task_requires_two_continuous_quiet_seconds_after_shaped_zero(), test_zero_source_is_not_body_stop_and_stall_is_not_task_success()
+### Community 321 - "save"
+Cohesion: 0.08
+Nodes (45): bias_metrics(), checkpoint(), evaluate(), fingerprint(), interpret(), main(), protocol(), run() (+37 more)
 
-### Community 322 - "laya_training_monitor.py"
-Cohesion: 0.35
-Nodes (8): classify(), latest_episode_log(), main(), mean(), monitored_episodes(), read_episodes(), report(), statistics()
+### Community 322 - "QualifiedBackend"
+Cohesion: 0.10
+Nodes (11): condition_metadata(), prepared_training_environment(), QualifiedBackend, training_environment(), reset(), training_environment(), reset(), test_invalid_or_conflicting_metadata_fails_before_request_or_overwrite() (+3 more)
 
 ### Community 323 - "envelope"
 Cohesion: 0.10
@@ -2182,8 +2193,8 @@ Cohesion: 0.22
 Nodes (9): loop_rate, stop_on_failure, wait_at_waypoint, waypoint_task_executor_plugin, enabled, plugin, waypoint_pause_duration, waypoint_follower (+1 more)
 
 ### Community 339 - "copy"
-Cohesion: 0.04
-Nodes (67): ObservationAssembler, ResidualPipeline, create_shadow_node(), __init__(), joint_pair(), main(), actor_contract(), load_config() (+59 more)
+Cohesion: 0.05
+Nodes (69): export_actor(), PortableActor, ResidualPipeline, fixture_job(), build_model(), experiment_contract(), make_environment(), __init__() (+61 more)
 
 ### Community 340 - "Cấu hình combined flat energy"
 Cohesion: 0.22
@@ -2242,12 +2253,12 @@ Cohesion: 0.25
 Nodes (8): training_release, allowed, final_test_budget, final_test_conditions, minimum_worthwhile_effect, proposed_independent_training_seeds, remaining_gap_status, timesteps_per_seed
 
 ### Community 354 - "test_gt_governor_tuning.py"
-Cohesion: 0.18
-Nodes (14): report(), test_identical_metrics_have_fixed_reference_cost_one(), test_missing_measurement_not_fake_zero_or_physical_failure(), test_physical_failure_kept_even_when_contact_analysis_missing(), rows(), test_all_six_points_have_distinct_depth_or_executed_timeout(), test_cost_uses_fixed_time_and_gt_slip_and_accepts_only_guarded_candidate(), test_missing_or_failed_reference_and_corrupt_measurement_never_become_zero_cost() (+6 more)
+Cohesion: 0.43
+Nodes (5): rows(), test_all_six_points_have_distinct_depth_or_executed_timeout(), test_cost_uses_fixed_time_and_gt_slip_and_accepts_only_guarded_candidate(), test_missing_or_failed_reference_and_corrupt_measurement_never_become_zero_cost(), test_physical_failure_counts_even_when_contact_measurement_is_missing()
 
-### Community 356 - "test_motion_quality_draft.py"
-Cohesion: 0.29
-Nodes (6): load(), reference_plan(), test_no_silent_change_or_fake_release(), test_preparation_never_releases_physics_or_accepts_factory_thresholds(), test_slow_control_matches_command_segment_time_only(), test_stop_overlap_and_incomplete_recovery_are_rejected_before_physics()
+### Community 356 - "pytest"
+Cohesion: 0.06
+Nodes (37): load(), reference_plan(), vertical_rms(), controller_features(), load(), replay_quiet_armed(), test_same_or_invalid_seed_rejected(), test_anticipation_and_reference_ramp_use_estimated_pose() (+29 more)
 
 ### Community 357 - "Cấu hình residual velocity td3"
 Cohesion: 0.25
@@ -2272,6 +2283,10 @@ Nodes (8): baseline_arm, candidate_arms, episodes_per_seed, evaluate_on_perturbe
 ### Community 362 - "validate"
 Cohesion: 0.21
 Nodes (8): load(), main(), default_config(), load(), validate(), validate(), test_drift_is_rejected(), test_matched_schedule_and_full_bounded_matrix()
+
+### Community 363 - "ReactiveGovernor"
+Cohesion: 0.13
+Nodes (13): GovernorFrame, GovernorSettings, ReactiveGovernor, main(), SpeedGovernor, test_optional_vertical_trigger_ablation_preserves_release_and_faults(), test_optional_wheel_stall_recovery_is_bounded(), replay() (+5 more)
 
 ### Community 364 - "Cấu hình docker-compose"
 Cohesion: 0.29
@@ -2301,9 +2316,9 @@ Nodes (7): display_items, id, kind, length_m, radius_m, x_m, y_m
 Cohesion: 0.29
 Nodes (7): threshold, angle_deg, height_m, id, length_m, x_m, y_m
 
-### Community 371 - "test_studio_v2_review.py"
+### Community 371 - "changed"
 Cohesion: 0.16
-Nodes (9): physical_metrics(), request(), rows(), test_api_rejects_smoke_campaign_and_untyped_prune(), test_campaign_retention_failure_closes_remaining_seeds(), test_failed_task_is_not_diluted_into_a_small_tick_rate(), test_invalid_seed_campaign_cannot_start(), test_missing_target_and_unobserved_stop_remain_unknown() (+1 more)
+Nodes (19): test_exact16_fake_cold_starts_and_no_reuse(), fake(), test_integrity_stops_batch_without_retry(), fake(), test_ordinary_failure_counted_no_replacement(), fake(), changed(), good() (+11 more)
 
 ### Community 372 - "Cấu hình combined flat curriculum"
 Cohesion: 0.29
@@ -2349,9 +2364,9 @@ Nodes (14): Before you run anything, Benchmark checklist, Other perf material, R
 Cohesion: 0.09
 Nodes (14): Before you run anything, Benchmark checklist, Other perf material, Report, The questions, Attack the Premise, Build the Lever, Encode Lessons in Structure (+6 more)
 
-### Community 383 - "test_recovery_startup.py"
-Cohesion: 0.20
-Nodes (12): bootstrap_estimator(), RetainedSourceGuard, bootstrap(), journal(), test_dense_diagnostics_do_not_hide_missing_or_invalid_pi_updates(), test_incomplete_or_invalid_startup_support_is_rejected(), test_invalid_reset_epoch_is_rejected(), test_new_physical_pose_epoch_excludes_only_pre_reset_setup_history() (+4 more)
+### Community 383 - "envelope"
+Cohesion: 0.10
+Nodes (20): envelope, control_dt_s, hardware_authorized, max_alpha, max_command_age_s, max_epistemic_uncertainty, max_forward_m_s, max_inference_ms (+12 more)
 
 ### Community 384 - "Công cụ common training studio"
 Cohesion: 0.29
@@ -2485,17 +2500,17 @@ Nodes (7): angle_deg, diameter_m, name, terrain_curriculum, cable_x_m, enabled, 
 Cohesion: 0.10
 Nodes (18): Alternatives considered, Next implementation step, Open questions and risks, Problem, Rationale template, Shape, Synthesis decision, Tradeoffs accepted (+10 more)
 
-### Community 417 - "markdown_report"
-Cohesion: 1.00
-Nodes (3): markdown_report(), interval(), number()
+### Community 417 - "timing_evidence"
+Cohesion: 0.21
+Nodes (10): asof(), covered(), timing_evidence(), math_floor(), test_future_command_receipt_cannot_be_used_as_evidence(), test_missing_timing_support_is_unknown_not_a_timing_failure(), test_read_only_timing_reader_uses_header_load_and_deduplicates_synthetic_sensors(), test_requested_action_or_ongoing_manifold_alone_does_not_prove_authority() (+2 more)
 
 ### Community 418 - "Rationale template"
 Cohesion: 0.10
 Nodes (18): Alternatives considered, Next implementation step, Open questions and risks, Problem, Rationale template, Shape, Synthesis decision, Tradeoffs accepted (+10 more)
 
-### Community 419 - "recovery_bank.py"
-Cohesion: 0.05
-Nodes (33): `unknown_step_runtime.py`, 4. Lỗi và sửa theo bằng chứng, MotionEvaluator, MotionQuality, MotionTarget, environment(), RecoveryBands, RecoveryReward (+25 more)
+### Community 419 - "sac"
+Cohesion: 0.10
+Nodes (20): sac, action_dim, actor_lr, alpha_lr, batch_size, burn_in, critic_lr, device (+12 more)
 
 ### Community 420 - "Công cụ run focused optuna"
 Cohesion: 0.33
@@ -2561,9 +2576,9 @@ Nodes (6): angle_deg, diameter_m, name, terrain_curriculum, cable_x_m, phases_ha
 Cohesion: 0.33
 Nodes (6): observation, current_features, history_frames, inherited_history_size, normalization, size
 
-### Community 436 - "agent/skills/statechart/scripts/test/tlc.ts"
-Cohesion: 0.24
-Nodes (10): late, agrees(), alone(), exitClass(), here, properties(), skip, stepsIn() (+2 more)
+### Community 436 - ".agents/skills/statechart/scripts/frontends/marks.ts"
+Cohesion: 0.23
+Nodes (17): markTexts(), readMarks(), ruleNames(), BRACKET, isDigit(), isLineEnd(), isSpace(), isWord() (+9 more)
 
 ### Community 437 - "Cấu hình td3 experiment matrix"
 Cohesion: 0.33
@@ -2577,9 +2592,9 @@ Nodes (6): angle_deg, diameter_m, name, terrain_curriculum, cable_x_m, phases_ha
 Cohesion: 0.33
 Nodes (6): radius, x, course_cable_randomization, angle_range_deg, cables, enabled
 
-### Community 440 - "run_governor_height_screen.py"
-Cohesion: 0.13
-Nodes (14): configs(), main(), main(), make_height_world(), sha(), write(), main(), native_status() (+6 more)
+### Community 440 - "goal_studio_contract.py"
+Cohesion: 0.19
+Nodes (14): budget(), identity(), profiles(), require_disk(), require_qualification(), validate_request(), validate_request(), sources() (+6 more)
 
 ### Community 441 - "Cấu hình docker-compose"
 Cohesion: 0.40
@@ -2754,8 +2769,8 @@ Cohesion: 0.26
 Nodes (19): raw_qc(), test_another_episode_cannot_supply_a_missing_channel(), test_complete_independent_episodes_pass(), test_duplicate_headers_are_explicit_quality_failures(), test_episode_directory_without_reset_metadata_has_no_invented_epoch(), test_episode_reasons_and_legacy_summaries_preserve_the_observed_evidence(), test_large_gap_in_one_episode_invalidates_the_dataset(), test_malformed_raw_json_is_an_explicit_failure() (+11 more)
 
 ### Community 486 - "Đánh giá và sửa thiết kế policy, reward Nino ngày 19/11/2026"
-Cohesion: 0.15
-Nodes (11): Giới hạn objective phải giữ rõ, Những điểm của báo cáo được giữ và được sửa, Phần xây trong lượt này, Việc tiếp theo sau kiểm contract, Đánh giá và sửa thiết kế policy, reward Nino ngày 19/11/2026, Đối chiếu tài liệu gốc, Contract software của slowdown v4, Identity và cấu hình (+3 more)
+Cohesion: 0.14
+Nodes (12): Giới hạn objective phải giữ rõ, Những điểm của báo cáo được giữ và được sửa, Phần xây trong lượt này, Quyết định, Việc tiếp theo sau kiểm contract, Đánh giá và sửa thiết kế policy, reward Nino ngày 19/11/2026, Đối chiếu tài liệu gốc, Contract software của slowdown v4 (+4 more)
 
 ### Community 487 - "Cấu hình ppo"
 Cohesion: 0.50
@@ -2801,6 +2816,10 @@ Nodes (17): Design red flags, Hand-synced list, Importable internals, Informatio
 Cohesion: 0.11
 Nodes (16): Create a note, Driving it with control-notes, Gotchas, How to get to it (user POV), Sub-features, Baseline preconditions, Driving conventions, Feature entry contract (+8 more)
 
+### Community 515 - "gazebo"
+Cohesion: 0.11
+Nodes (18): gazebo, cruise_m_s, deadline_s, effort_drive_config, goal_xy_tolerance_m, headless, kd_yaw, kp_y (+10 more)
+
 ### Community 516 - "test_reliable_episode.py"
 Cohesion: 0.15
 Nodes (7): lifecycle_fixture(), test_any_failure_or_closure_failure_closes_other_owner_and_prevents_retry(), test_eight_fresh_epochs_close_before_next_observer_and_no_cached_support(), test_keyboard_interrupt_during_reset_closes_both_and_no_new_epoch(), factory(), test_launch_limit_closes_last_epoch_without_ninth_creation(), test_preexisting_support_in_new_backend_is_rejected()
@@ -2809,9 +2828,9 @@ Nodes (7): lifecycle_fixture(), test_any_failure_or_closure_failure_closes_other
 Cohesion: 0.11
 Nodes (17): Competing Hypotheses, Confidence Summary, Epistemics Framework, Instructions, Investigator Findings, Output Format, Quality Check Before Returning, Sources Consulted (+9 more)
 
-### Community 518 - "test_hardware_audit.py"
-Cohesion: 0.21
-Nodes (9): throttled(), test_callback_signature_delivers_info(), test_code_never_creates_command_publisher_or_parameter_write(), test_diagnostic_byte_level_representation(), test_invalid_diagnostic_byte_is_reported(), test_invalid_limits(), test_power_current_vs_since_boot(), test_power_unavailable_is_not_healthy() (+1 more)
+### Community 518 - "test_laptop_control.py"
+Cohesion: 0.25
+Nodes (14): main(), remote_script(), ssh_command(), config(), test_dry_run_does_not_connect_or_enable(), test_every_script_valid_bash_and_domain_explicit(), test_invalid_or_unconfigured_host_domain_paths_are_rejected(), test_keyboard_uses_existing_teleop_node_no_direct_cmd_vel() (+6 more)
 
 ### Community 519 - "Output Format"
 Cohesion: 0.11
@@ -2889,9 +2908,9 @@ Nodes (11): failedCheck(), pendingCheck(), buildReviewThreads(), ChecksUnavailab
 Cohesion: 0.14
 Nodes (13): 1. Direct, 2. Supported, 3. Inferred, 4. Speculative, 5. Unknown, Avoid Rationalization, Before Finalizing, Confidence Tiers (+5 more)
 
-### Community 538 - "main"
-Cohesion: 0.21
-Nodes (9): display(), encode(), main(), callback_for(), receive(), Recorder, strict_json(), test_invalid_cli_limits() (+1 more)
+### Community 538 - "real_velocity_sim.py"
+Cohesion: 0.22
+Nodes (14): aligned_session(), compare(), main(), RealReferenceBackend, run(), validate_schedule(), session(), test_causal_asof_and_named_mapping() (+6 more)
 
 ### Community 539 - "Flow"
 Cohesion: 0.15
@@ -2909,8 +2928,12 @@ Nodes (12): 0. Check for an existing skill, 1. Mine their history, 2. Ask the us
 Cohesion: 0.15
 Nodes (12): Common Failure Modes to Avoid, Discovery, Investigator roster, one per available evidence category, Operating Posture, Output Format, Step 1. Understand the Target and the Question, Step 2. Establish the Code Anchor, Step 3. Spawn Parallel Investigators (+4 more)
 
+### Community 543 - "unknown_step_geometry.py"
+Cohesion: 0.24
+Nodes (10): collision_envelope(), geometry(), walk(), corners(), origin(), rpy(), stl_vertices(), swept_bounds() (+2 more)
+
 ### Community 544 - "ClearWindow"
-Cohesion: 0.13
+Cohesion: 0.14
 Nodes (4): ClearWindow, DataIO, parameter_value(), SceneTests
 
 ### Community 545 - "start_budget"
@@ -2997,17 +3020,17 @@ Nodes (10): 1. Kết luận đo được, 2. Gap cũ đã được review, 3. Đ
 Cohesion: 0.22
 Nodes (9): Các quyết định triển khai, Dữ liệu velocity thật và replay đối chiếu Sim, Dữ liệu đã kiểm, Giới hạn trước khi gọi Sim đã hiệu chỉnh robot thật, Kết quả nhận dạng mô tả, Kết quả replay Gazebo đã đóng, Phần đã nối vào Sim, Quyết định (+1 more)
 
-### Community 566 - "ReactiveGovernor"
-Cohesion: 0.27
-Nodes (7): GovernorFrame, ReactiveGovernor, replay(), execution_preflight(), test_reactive_point_85_matches_legacy_moderate_execution(), test_40ms_confirmation_and_ramp_remain_seconds_not_frames(), test_legacy_core_decisions_bit_identical_to_frozen_source()
+### Community 566 - "envelope"
+Cohesion: 0.10
+Nodes (20): envelope, control_dt_s, hardware_authorized, max_alpha, max_command_age_s, max_epistemic_uncertainty, max_forward_m_s, max_inference_ms (+12 more)
 
 ### Community 567 - "training"
 Cohesion: 0.17
 Nodes (11): training, encoder_hidden_dim, encoder_latent_dim, history_len, keep_top_k, seed, total_episodes, updates_per_episode (+3 more)
 
 ### Community 568 - ".agents/skills/statechart/scripts/run.ts"
-Cohesion: 0.07
-Nodes (51): boundRun(), chartRun(), configText(), plainText(), isListField(), ListField, NAME, readConfig() (+43 more)
+Cohesion: 0.09
+Nodes (46): boundRun(), chartRun(), configText(), plainText(), CHART_STATES, ConfigSection, findLoop(), findTrace() (+38 more)
 
 ### Community 569 - "Word the prompt"
 Cohesion: 0.22
@@ -3054,7 +3077,7 @@ Cohesion: 0.18
 Nodes (9): 1. Phạm vi rà soát và correction, 2. Dữ liệu thật dùng cho thành phần nào?, 3. Dữ liệu đã thu xong cho claim hẹp, 4. Phần đã có một phần, còn phải thu gì?, 5. Quy trình đo không camera cho việc gần nhất, 6. Ghi gì mỗi phiên và tiêu chí chất lượng theo claim, 7. Những gì chưa cần thu, 8. Nguồn local đã đối chiếu (+1 more)
 
 ### Community 582 - "sim.launch.py"
-Cohesion: 0.22
+Cohesion: 0.21
 Nodes (4): after_required_process(), generate_launch_description(), after_required_process(), generate_launch_description()
 
 ### Community 584 - "families"
@@ -3298,8 +3321,8 @@ Cohesion: 0.40
 Nodes (4): EventuallyPlays breaks, MediaPlayerProps, QuietWhenStopped breaks, Rules that hold
 
 ### Community 646 - "held_gain_preflight.py"
-Cohesion: 0.13
-Nodes (28): DecisionSupport, fingerprint(), repo(), specification(), support_from_trace(), fixture_support(), fixtures(), main() (+20 more)
+Cohesion: 0.09
+Nodes (45): DecisionSupport, fingerprint(), HeldGainCandidate, repo(), specification(), support_from_trace(), fixture_support(), fixtures() (+37 more)
 
 ### Community 647 - "Dọn episode Sim sau đánh giá — 14/11/2026"
 Cohesion: 0.40
@@ -3469,13 +3492,13 @@ Nodes (3): Rules not checked, TypeGuard, TypeOK breaks
 Cohesion: 0.50
 Nodes (3): CHECK_DEADLOCK breaks, NoDeadlock breaks, UserNoDeadlock
 
-### Community 691 - "test_unknown_step_runtime.py"
-Cohesion: 0.09
-Nodes (21): Quyết định, implementation_sources(), RecoveryAdapter, RecoveryEnv, UnknownStepEnv, SensorOnlyCommonAdapter, test_terrain_metadata_changes_labels_but_not_actor_observations(), test_new_adapter_rejects_old_identity_and_oracle_features() (+13 more)
+### Community 691 - "math"
+Cohesion: 0.04
+Nodes (87): 3. Phần mềm đã thêm, `unknown_step_environment.py`, `unknown_step_runtime.py`, 4. Lỗi và sửa theo bằng chứng, 3. Lỗi có bằng chứng và sửa ở đâu, evaluate(), window(), AcceptedCommonReference (+79 more)
 
-### Community 692 - "test_coverage_reset_readiness.py"
-Cohesion: 0.29
-Nodes (7): assess_zero_reset(), fixture(), test_joint_observer_support_and_quiet_do_not_replace_drive_acknowledgement(), test_missing_proposal_never_becomes_a_fabricated_zero_request(), test_missing_stale_or_nonzero_reset_is_blocked(), test_recorded_inhibit_precedes_action_and_reproduces_real_validator_error(), test_recorded_normal_history_warmup_remains_allowed_by_real_validator()
+### Community 692 - "equal_information_v2.py"
+Cohesion: 0.09
+Nodes (19): 13. The actual reward being trained, build_dr_world_sdf(), classical_request(), CommonScoreV2, configuration(), environment(), __init__(), reset() (+11 more)
 
 ### Community 693 - "recovery_reward"
 Cohesion: 0.50
@@ -3517,9 +3540,9 @@ Nodes (6): Checkpoint và dung lượng, Các điều kiện để khởi chạy
 Cohesion: 0.17
 Nodes (12): weights, cross_track_scale_m, impact, impact_scale_m_s2, motor_load, motor_load_scale, pitch_rate, pitch_rate_scale_rad_s (+4 more)
 
-### Community 824 - "test_real_velocity_replay.py"
-Cohesion: 0.25
-Nodes (12): aligned_session(), compare(), RealReferenceBackend, validate_schedule(), session(), test_causal_asof_and_named_mapping(), test_comparison_uses_each_reported_wheel_after_startup(), test_external_replay_does_not_run_or_replace_reference_with_goal_follower() (+4 more)
+### Community 824 - "envelope"
+Cohesion: 0.10
+Nodes (20): envelope, control_dt_s, hardware_authorized, max_alpha, max_command_age_s, max_epistemic_uncertainty, max_forward_m_s, max_inference_ms (+12 more)
 
 ### Community 825 - "nominal_geometry"
 Cohesion: 0.50
@@ -3530,88 +3553,84 @@ Cohesion: 0.50
 Nodes (4): training, allowed, backend_validation_artifact, budget_transitions
 
 ### Community 828 - "command_stack.launch.py"
-Cohesion: 0.28
+Cohesion: 0.29
 Nodes (3): generate_launch_description(), command_owner(), generate_launch_description()
 
 ### Community 829 - "training"
 Cohesion: 0.17
 Nodes (11): training, encoder_hidden_dim, encoder_latent_dim, history_len, keep_top_k, seed, total_episodes, updates_per_episode (+3 more)
 
-### Community 830 - "time"
-Cohesion: 0.03
-Nodes (90): main(), actor_steps(), build_model(), preflight(), budget(), identity(), profiles(), require_disk() (+82 more)
+### Community 830 - "unknown_step_runner.py"
+Cohesion: 0.18
+Nodes (18): sha(), configuration(), prepare(), protocol(), backend_for(), factory(), BankEnvironment, baseline() (+10 more)
 
-### Community 832 - "TopicStats"
-Cohesion: 0.29
-Nodes (9): measurement_issues(), quantile(), TopicStats, imu(), test_covariance_unavailable_and_nonfinite_and_joint_missing(), test_future_and_stale_not_silently_accepted(), test_rates_age_duplicates_backwards_and_missing_header(), test_scan_positive_inf_is_no_return_nan_is_not() (+1 more)
-
-### Community 833 - "test_classical_common.py"
-Cohesion: 0.35
-Nodes (7): setup(), steady(), test_invalid_inputs_and_zero_source_cannot_enable_compensation(), test_physical_failure_retains_one_attempt_and_closes_remaining_slots(), test_ramp_and_withdrawal_pass_through_unchanged_projection(), test_schedule_has_fixed_amplitude_and_withdraws_at_boundary(), view()
+### Community 832 - "governor"
+Cohesion: 0.14
+Nodes (14): governor, cvar_alpha, fallback_mode, horizon, lambda_action, lambda_risk, lambda_smooth, lambda_uncertainty (+6 more)
 
 ### Community 834 - "Thu dữ liệu thật cho Sim trên Pi .112"
 Cohesion: 0.20
 Nodes (10): Chuẩn bị một thư mục cho mỗi lượt, Chọn dữ liệu cần thu, Ghi sự kiện và kiểm sau mỗi lượt, Kiểm đầu vào rồi ghi raw, Lấy dữ liệu về và đưa vào Sim, Mở bộ thu và kiểm sensor, Phạm vi bổ sung lần này, Thu dữ liệu thật cho Sim trên Pi .112 (+2 more)
 
-### Community 837 - "ContactGate"
-Cohesion: 0.24
-Nodes (7): ContactGate, environment_factory(), _governor_command(), __init__(), on_oracle_contact(), reset(), test_oracle_ignores_floor_and_reset_contacts()
+### Community 837 - "training"
+Cohesion: 0.17
+Nodes (11): training, encoder_hidden_dim, encoder_latent_dim, history_len, keep_top_k, seed, total_episodes, updates_per_episode (+3 more)
 
 ### Community 838 - "Sim TD3: bộ chấm goal và adapter gờ không biết trước"
-Cohesion: 0.22
-Nodes (9): 1. Quyết định, 2. Cập nhật kết quả train thực sự đã có, 3. Phần mềm đã thêm, 4. Điều đã kiểm và chưa kiểm, 5. Studio, 6. Ba bước tiếp theo, Integrity và phạm vi evaluation, Sim TD3: bộ chấm goal và adapter gờ không biết trước (+1 more)
+Cohesion: 0.25
+Nodes (7): 1. Quyết định, 2. Cập nhật kết quả train thực sự đã có, 4. Điều đã kiểm và chưa kiểm, 5. Studio, 6. Ba bước tiếp theo, Integrity và phạm vi evaluation, Sim TD3: bộ chấm goal và adapter gờ không biết trước
 
 ### Community 839 - "flat_reward_alignment.py"
 Cohesion: 0.22
-Nodes (4): aligned_reward(), impact_terms(), record_value_diagnostics(), scaled_environment()
+Nodes (5): aligned_reward(), impact_terms(), record_value_diagnostics(), scaled_environment(), validate_scale()
 
 ### Community 840 - "weights"
 Cohesion: 0.17
 Nodes (12): weights, cross_track_scale_m, impact, impact_scale_m_s2, motor_load, motor_load_scale, pitch_rate, pitch_rate_scale_rad_s (+4 more)
 
-### Community 841 - "timing_evidence"
-Cohesion: 0.27
-Nodes (8): timing_evidence(), math_floor(), test_future_command_receipt_cannot_be_used_as_evidence(), test_missing_timing_support_is_unknown_not_a_timing_failure(), test_read_only_timing_reader_uses_header_load_and_deduplicates_synthetic_sensors(), test_requested_action_or_ongoing_manifold_alone_does_not_prove_authority(), test_timing_requires_new_loaded_contact_and_causal_sensor_support(), timing_inputs()
+### Community 841 - "sac"
+Cohesion: 0.11
+Nodes (18): sac, action_dim, actor_lr, alpha_lr, batch_size, burn_in, critic_lr, device (+10 more)
 
-### Community 846 - "make_schedule"
-Cohesion: 0.13
-Nodes (9): make_schedule(), FakeProcess, protocol(), test_collector_keeps_native_failure_when_measurement_artifacts_are_missing(), test_interrupted_live_adapter_cleans_owned_child_and_preserves_collected_outcome(), test_one_child_per_call_has_one_seed_arm_and_owned_partition(), popen(), test_duplicate_arm_or_broken_pair_cannot_be_silently_used() (+1 more)
+### Community 843 - "sac"
+Cohesion: 0.11
+Nodes (18): sac, action_dim, actor_lr, alpha_lr, batch_size, burn_in, critic_lr, device (+10 more)
 
-### Community 849 - "test_clear_floor_collision_control.py"
-Cohesion: 0.31
-Nodes (6): test_box_control_changes_only_collision_pose_and_geometry(), test_box_has_same_floor_extent_and_top_without_a_second_support_plane(), test_box_profile_preserves_all_controller_estimator_and_scoring_settings(), test_cable_box_keeps_controller_and_physical_scoring(), test_control_metadata_identifies_exact_parent_and_remains_unvalidated(), test_generator_rejects_worlds_with_negative_terrain()
+### Community 846 - "weights"
+Cohesion: 0.17
+Nodes (12): weights, cross_track_scale_m, impact, impact_scale_m_s2, motor_load, motor_load_scale, pitch_rate, pitch_rate_scale_rad_s (+4 more)
 
-### Community 850 - "test_obstacle_authority_cell_handoff.py"
-Cohesion: 0.33
-Nodes (5): case(), test_crash_blocks_execution_and_keeps_consumption(), test_evidence_gates(), test_mismatch_or_refill_rejected_without_changing_ledger(), write()
+### Community 848 - "test_governor_descriptive_survey.py"
+Cohesion: 0.17
+Nodes (6): bundle(), no_processes(), test_failures_and_missing_values_not_removed_or_zero_filled(), test_report_is_descriptive_with_all_rows_and_units(), test_sampling_reversal_is_reported_without_a_chosen_grid(), test_stats_use_exact8_pairs_but_no_application_decision()
 
-### Community 851 - "model"
-Cohesion: 0.32
-Nodes (7): _on_rollout_end(), _LaunchBudgetSpent, _on_rollout_end(), verify_replay_row(), _on_rollout_end(), _on_rollout_end(), model()
+### Community 850 - "gazebo"
+Cohesion: 0.12
+Nodes (17): gazebo, cruise_m_s, deadline_s, effort_drive_config, goal_xy_tolerance_m, headless, kd_yaw, kp_y (+9 more)
 
-### Community 852 - "FeatureHistory"
-Cohesion: 0.27
-Nodes (3): 6. The exact observation history, Why the trained model has 103 inputs, FeatureHistory
+### Community 851 - "gazebo"
+Cohesion: 0.12
+Nodes (17): gazebo, cruise_m_s, deadline_s, effort_drive_config, goal_xy_tolerance_m, headless, kd_yaw, kp_y (+9 more)
 
-### Community 853 - "test_drive_readiness_candidate.py"
-Cohesion: 0.26
-Nodes (4): fake(), test_drive_ack_does_not_replace_physical_settling(), test_early_physical_quiet_does_not_allow_task_before_drive_ack(), test_missing_ack_fails_without_an_extra_setup_loop_or_retry()
+### Community 852 - "session.py"
+Cohesion: 0.40
+Nodes (9): digest(), load(), main(), prepare(), ready(), required_topics(), save(), seal() (+1 more)
 
 ### Community 854 - "test_governor_brake_delay.py"
-Cohesion: 0.39
-Nodes (5): make(), test_delay_is_two_intervals_and_hold_clock_starts_at_braking(), test_external_disable_discards_pending_event_without_advancing_clock(), test_faults_cancel_pending_immediately_and_latch(), test_stop_and_reset_discard_pending_without_delayed_replay()
+Cohesion: 0.33
+Nodes (6): make(), test_delay_is_two_intervals_and_hold_clock_starts_at_braking(), test_external_disable_discards_pending_event_without_advancing_clock(), test_faults_cancel_pending_immediately_and_latch(), test_negative_delay_rejected(), test_stop_and_reset_discard_pending_without_delayed_replay()
 
 ### Community 855 - "main"
 Cohesion: 0.25
 Nodes (3): Demo, emit(), main()
 
-### Community 856 - "test_unknown_step_task.py"
-Cohesion: 0.31
-Nodes (6): controller_features(), load(), test_feature_boundary_rejects_missing_nonfinite_and_preserves_order(), test_misleading_contract_is_rejected_even_before_digest_check(), test_privileged_channels_cannot_enter_declared_controller_packet(), test_task_selected_by_user_is_not_a_physics_or_training_release()
+### Community 856 - "GuidanceReference"
+Cohesion: 0.09
+Nodes (19): ObservationAssembler, CausalPlanarEstimator, bootstrap_estimator(), apply_guidance(), contract(), GuidanceReference, PoseSample, fixtures() (+11 more)
 
-### Community 857 - "slope"
-Cohesion: 0.25
-Nodes (8): slope, blend_fraction, contact_qualified, mesh_spacing_m, peak_grade_deg_by_stage, plateau_length_m, rise_length_m, start_x_m
+### Community 857 - "test_obstacle_authority_handoff.py"
+Cohesion: 0.27
+Nodes (6): case(), test_crash_before_ready_commit_leaves_pending_and_never_launches(), test_real_handoff_software_evidence_validation(), test_transfer_rejects_refill_mismatch_and_changed_evidence_without_mutating(), test_transfer_requires_exclusive_idle_ledger(), write()
 
 ### Community 859 - "NinoAI Randomized Curriculum Quality-Gate Report"
 Cohesion: 0.29
@@ -3625,41 +3644,97 @@ Nodes (6): 1. Held-Out Unseen Randomized Suite, 2. Quality Gates by Arm, 3. Scop
 Cohesion: 0.29
 Nodes (6): 1. Held-Out Unseen Randomized Suite, 2. Quality Gates by Arm, 3. Scope Breakdown, Arm `B4` (NinoAI-B4) — **FAIL**, Arm `B8` (NinoAI-B8) — **FAIL**, NinoAI Randomized Curriculum Quality-Gate Report
 
+### Community 862 - "test_obstacle_authority_stop8_handoff.py"
+Cohesion: 0.29
+Nodes (6): case(), test_crash_blocks_execution_and_keeps_consumption(), test_handoff_needs_exclusive_lock(), test_mismatch_or_refill_rejected_without_changing_ledger(), test_stop6_and_reader_evidence_gate(), write()
+
 ### Community 863 - "run_ninoai_gazebo_campaign.sh"
 Cohesion: 0.33
 Nodes (6): GZ_IP, has_resumable_checkpoint(), PYTHONPATH, ROS_AUTOMATIC_DISCOVERY_RANGE, ROS_DOMAIN_ID, run_ninoai_gazebo_campaign.sh script
 
-### Community 864 - "BaselineScore"
-Cohesion: 0.33
-Nodes (5): BaselineScore, __init__(), reset(), sample(), test_score_uses_declared_path_and_stop_not_reward_world_y()
+### Community 864 - "._ask_world_save_dialog"
+Cohesion: 0.25
+Nodes (3): make_path_row(), on_generate(), on_name_change()
+
+### Community 865 - "2. Quality Gates by Arm"
+Cohesion: 0.25
+Nodes (7): 1. Held-Out Unseen Randomized Suite, 2. Quality Gates by Arm, 3. Scope Breakdown, Arm `B1` (NinoAI-B1) — **PASS**, Arm `B4` (NinoAI-B4) — **FAIL**, Arm `B8` (NinoAI-B8) — **FAIL**, NinoAI Randomized Curriculum Quality-Gate Report
 
 ### Community 866 - "test_governor_launch.py"
 Cohesion: 0.60
 Nodes (3): owner(), test_default_smoother_owner_is_preserved(), test_governor_is_sole_reference_limiter_in_optional_pipeline()
 
-### Community 867 - "CurrentParameters"
-Cohesion: 0.20
-Nodes (4): CurrentParameters, test_pose_service_issues_one_declared_model_request_and_releases_client(), test_unready_physical_state_cannot_issue_reset(), test_zero_wheel_and_drive_ack_must_be_newer_than_the_phase_boundary()
+### Community 868 - "test_real_offline_preparation.py"
+Cohesion: 0.36
+Nodes (5): metadata_topic_mismatches(), bag(), test_observer_environment_prefers_current_layout_and_fails_if_none(), test_reader_leaves_finalized_raw_unchanged_and_rejects_pending_writes(), test_same_total_with_wrong_topic_counts_is_not_a_pass()
+
+### Community 871 - "test_governor_foundations.py"
+Cohesion: 0.29
+Nodes (4): failure_record(), test_aborted_evaluation_is_not_a_success_or_a_zero_impact_episode(), test_candidate_cannot_run_with_wrong_world_or_unverified_model(), test_incomplete_replay_is_not_reported_as_zero_false_triggers()
+
+### Community 872 - "governor"
+Cohesion: 0.14
+Nodes (14): governor, cvar_alpha, fallback_mode, horizon, lambda_action, lambda_risk, lambda_smooth, lambda_uncertainty (+6 more)
+
+### Community 875 - "governor"
+Cohesion: 0.14
+Nodes (14): governor, cvar_alpha, fallback_mode, horizon, lambda_action, lambda_risk, lambda_smooth, lambda_uncertainty (+6 more)
+
+### Community 876 - "recovery_runner.py"
+Cohesion: 0.06
+Nodes (29): probe(), FamilyCurriculum, baseline(), environment(), main(), require_bank(), run(), runtime_configuration() (+21 more)
+
+### Community 878 - "training"
+Cohesion: 0.17
+Nodes (11): training, encoder_hidden_dim, encoder_latent_dim, history_len, keep_top_k, seed, total_episodes, updates_per_episode (+3 more)
+
+### Community 879 - "weights"
+Cohesion: 0.17
+Nodes (12): weights, cross_track_scale_m, impact, impact_scale_m_s2, motor_load, motor_load_scale, pitch_rate, pitch_rate_scale_rad_s (+4 more)
+
+### Community 880 - "training"
+Cohesion: 0.17
+Nodes (11): training, encoder_hidden_dim, encoder_latent_dim, history_len, keep_top_k, seed, total_episodes, updates_per_episode (+3 more)
+
+### Community 881 - "weights"
+Cohesion: 0.17
+Nodes (12): weights, cross_track_scale_m, impact, impact_scale_m_s2, motor_load, motor_load_scale, pitch_rate, pitch_rate_scale_rad_s (+4 more)
+
+### Community 882 - "test_classical_governor_tuning.py"
+Cohesion: 0.53
+Nodes (4): report(), test_identical_metrics_have_fixed_reference_cost_one(), test_missing_measurement_not_fake_zero_or_physical_failure(), test_physical_failure_kept_even_when_contact_analysis_missing()
+
+### Community 883 - "test_studio_deferred_reset.py"
+Cohesion: 0.15
+Nodes (6): DeferredResetVecEnv, model_and_callback(), ResetFailure, test_failed_next_reset_preserves_terminal_replay_and_model_boundary(), test_final_transition_does_not_start_an_unused_episode(), test_successful_next_reset_is_used_before_next_action()
+
+### Community 886 - "markdown_report"
+Cohesion: 1.00
+Nodes (3): markdown_report(), interval(), number()
+
+### Community 887 - "pothole"
+Cohesion: 0.33
+Nodes (6): pothole, contact_qualified, depth_m, floor_representation, lateral_m, radius_m
 
 ## Knowledge Gaps
 - **183 isolated node(s):** `PYTHONPATH`, `PYTHONPATH`, `PYTHONPATH`, `RMW_IMPLEMENTATION`, `ROS_AUTOMATIC_DISCOVERY_RANGE` (+178 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8150 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **184 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 8549 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **186 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `save()` connect `hashlib` to `recovery_v5_campaign.py`, `Biên thời gian encoder`, `residual_ready_eval_only.py`, `test_recovery_training.py`, `hashlib`, `residual_reliable_td3.py`, `sha`, `common_training_studio_v2.py`, `obstacle_authority_runner.py`, `hashlib`, `recovery_bank.py`, `test_coverage_study_v2.py`, `time`, `FactoryVelocityBackend`, `prestop_authority_runner.py`, `test_recovery_campaign.py`, `copy`, `RecoveryBankEnv`, `goal_checkpoint_evaluation.py`, `V5EpisodeRetention`, `job`, `raw_qc`, `sha`, `recovery_training_contract.py`, `test_recovery_reset.py`?**
-  _High betweenness centrality (0.008) - this node is a cross-community bridge._
+- **Why does `Nino RL: bám đường, giữ tốc độ và thêm dốc vừa phải` connect `Nino RL: bám đường, giữ tốc độ và thêm dốc vừa phải` to `math`, `Recovery v3. Kiểm phần mềm và lượt Gazebo đầu tiên`?**
+  _High betweenness centrality (0.010) - this node is a cross-community bridge._
 - **What connects `PYTHONPATH`, `PYTHONPATH`, `PYTHONPATH` to the rest of the system?**
   _183 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `recovery_v5_campaign.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.08701923076923077 - nodes in this community are weakly interconnected._
-- **Why does `EffortDrive` connect `effort_drive.py` to `isolated_acquisition.py`, `pi_screen_preflight.py`, `Recovery v3 đã chạy smoke TD3 trong Gazebo`?**
-  _High betweenness centrality (0.006) - this node is a cross-community bridge._
+- **Should `residual_coverage_study.py` be split into smaller, more focused modules?**
+  _Cohesion score 0.09125188536953242 - nodes in this community are weakly interconnected._
+- **Why does `RosRobotInterface` connect `RosRobotInterface` to `core.py`, `ros_env.py`, `NinoGazeboEnv`, `test_factory_floor_geometry.py`, `Module corridor odometry`, `isolated_acquisition.py`, `pathlib`, `test_reset_standstill_gate.py`, `.run_step`?**
+  _High betweenness centrality (0.008) - this node is a cross-community bridge._
 - **Should `core.py` be split into smaller, more focused modules?**
-  _Cohesion score 0.06454388984509467 - nodes in this community are weakly interconnected._
-- **Why does `DataIO` connect `ClearWindow` to `json`, `IOTests`, `main`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
+  _Cohesion score 0.04833782569631626 - nodes in this community are weakly interconnected._
+- **Why does `save()` connect `residual_reliable_td3.py` to `residual_coverage_study.py`, `residual_stop_transfer.py`, `Biên thời gian encoder`, `test_pi_stop_validation_context.py`, `residual_ready_eval_only.py`, `sha`, `hashlib`, `residual_guided_td3.py`, `recovery_v5_campaign.py`, `pi_stop_validation_runner.py`, `common_training_studio_v2.py`, `test_pi_screen.py`, `real_velocity_sim.py`, `prestop_authority_runner.py`, `gain_context.py`, `gain_baseline_qualification.py`, `test_coverage_study_v2.py`, `obstacle_authority_runner.py`, `EpisodeLifecycle`, `unknown_step_runner.py`, `save`, `QualifiedBackend`, `FactoryVelocityBackend`, `recovery_bank.py`, `replace`, `CoverageTD3`, `copy`, `residual_guided_baseline.py`, `goal_checkpoint_evaluation.py`, `GuidanceReference`, `V5EpisodeRetention`, `pi_screen_runner.py`, `raw_qc`, `recovery_runner.py`, `sim_benchmark_decision.py`, `sha`, `test_gain_drive_kernel.py`, `time`, `test_recovery_reset.py`?**
+  _High betweenness centrality (0.006) - this node is a cross-community bridge._
 - **Should `RosRobotInterface` be split into smaller, more focused modules?**
-  _Cohesion score 0.017300586828950228 - nodes in this community are weakly interconnected._
+  _Cohesion score 0.016736066623959 - nodes in this community are weakly interconnected._

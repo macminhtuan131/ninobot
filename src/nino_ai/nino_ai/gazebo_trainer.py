@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -12,7 +12,7 @@ import shutil
 import signal
 import sys
 from time import perf_counter
-from typing import Any, Mapping, Sequence
+from typing import Any, ClassVar, Mapping, Sequence
 
 import numpy as np
 import torch
@@ -294,6 +294,15 @@ def save_trajectory_archive(
                 )
             arrays[f"{prefix}_proj_state"] = np.asarray(proj_rows, dtype=np.float32)
 
+        has_priv = all(t.privileged_obs is not None and t.next_privileged_obs is not None for t in trs)
+        if has_priv:
+            arrays[f"{prefix}_priv_obs"] = np.stack(
+                [t.privileged_obs for t in trs if t.privileged_obs is not None], axis=0
+            ).astype(np.float32)
+            arrays[f"{prefix}_next_priv_obs"] = np.stack(
+                [t.next_privileged_obs for t in trs if t.next_privileged_obs is not None], axis=0
+            ).astype(np.float32)
+
         ep_metas.append(
             {
                 "prefix": prefix,
@@ -305,6 +314,7 @@ def save_trajectory_archive(
                 "has_obs": bool(has_obs),
                 "has_act": bool(has_act),
                 "has_proj": bool(has_proj),
+                "has_priv": bool(has_priv),
                 "metrics": _json_clean(dict(ep.metrics)),
             }
         )
@@ -350,6 +360,8 @@ def load_trajectory_archive(npz_path: str | Path) -> list[TrajectoryArchiveEpiso
             req_act = arc[f"{p}_req_action"] if f"{p}_req_action" in arc else None
             acc_act = arc[f"{p}_acc_action"] if f"{p}_acc_action" in arc else None
             proj = arc[f"{p}_proj_state"] if f"{p}_proj_state" in arc else None
+            priv_obs = arc[f"{p}_priv_obs"] if f"{p}_priv_obs" in arc else None
+            next_priv_obs = arc[f"{p}_next_priv_obs"] if f"{p}_next_priv_obs" in arc else None
 
             trs: list[ReplayTransition] = []
             for t in range(int(feats.shape[0])):
@@ -385,6 +397,8 @@ def load_trajectory_archive(npz_path: str | Path) -> list[TrajectoryArchiveEpiso
                         projection_state=proj_dict,
                         terminated=term_b,
                         truncated=trunc_b,
+                        privileged_obs=priv_obs[t] if priv_obs is not None else None,
+                        next_privileged_obs=next_priv_obs[t] if next_priv_obs is not None else None,
                     )
                 )
             episodes.append(
@@ -549,6 +563,184 @@ def build_randomized_rl_schedule(total_episodes: int, *, seed: int = 42) -> list
     return schedule
 
 
+@dataclass
+class AdaptiveCurriculumState:
+    TIERS: ClassVar[tuple[str, ...]] = ("easy", "medium", "hard")
+    FAMILY_CYCLE: ClassVar[tuple[str, ...]] = (
+        "mixed",
+        "cables",
+        "ramp",
+        "pothole",
+        "mixed",
+        "cables",
+        "ramp",
+        "pothole",
+    )
+    FAMILIES: ClassVar[tuple[str, ...]] = ("mixed", "cables", "ramp", "pothole")
+    WINDOW_PER_FAMILY: ClassVar[int] = 3
+
+    seed: int = 42
+    tier_index: int = 0
+    episode_counter: int = 0
+    episodes_in_tier: int = 0
+    family_outcomes: dict[str, list[bool]] = field(
+        default_factory=lambda: {"mixed": [], "cables": [], "ramp": [], "pothole": []}
+    )
+    tier_history: list[dict[str, Any]] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if type(self.seed) is not int:
+            raise ValueError("seed must be an integer")
+        if type(self.tier_index) is not int or not (0 <= self.tier_index < len(self.TIERS)):
+            raise ValueError(f"tier_index must lie in [0, {len(self.TIERS) - 1}]")
+        if type(self.episode_counter) is not int or self.episode_counter < 0:
+            raise ValueError("episode_counter must be an integer >= 0")
+        if type(self.episodes_in_tier) is not int or self.episodes_in_tier < 0:
+            raise ValueError("episodes_in_tier must be an integer >= 0")
+        normalized: dict[str, list[bool]] = {}
+        for fam in self.FAMILIES:
+            vals = self.family_outcomes.get(fam, [])
+            normalized[fam] = [bool(v) for v in vals][-self.WINDOW_PER_FAMILY :]
+        self.family_outcomes = normalized
+        self.tier_history = [dict(item) for item in self.tier_history]
+
+    @property
+    def tier(self) -> str:
+        return self.TIERS[self.tier_index]
+
+    def _resolve_family(self, world_key: str) -> str:
+        parsed = parse_randomized_world_key(world_key)
+        if parsed is not None and parsed[0] in self.FAMILIES:
+            return parsed[0]
+        if world_key in self.FAMILIES:
+            return world_key
+        key_l = world_key.lower()
+        if "mixed" in key_l:
+            return "mixed"
+        if "ramp" in key_l:
+            return "ramp"
+        if "pothole" in key_l:
+            return "pothole"
+        return "cables"
+
+    def next_world_key(self) -> str:
+        family = self.FAMILY_CYCLE[self.episode_counter % len(self.FAMILY_CYCLE)]
+        tier = self.TIERS[self.tier_index]
+        seed_base = 3000 + (abs(int(self.seed)) % 1000)
+        return f"rand_{family}_{tier}_s{seed_base + self.episode_counter}"
+
+    def record_outcome(self, world_key: str, mission_pass: bool) -> dict[str, Any]:
+        family = self._resolve_family(world_key)
+        self.episode_counter += 1
+        self.episodes_in_tier += 1
+        self.family_outcomes[family] = (self.family_outcomes[family] + [bool(mission_pass)])[
+            -self.WINDOW_PER_FAMILY :
+        ]
+
+        all_vals = [v for fam in self.FAMILIES for v in self.family_outcomes[fam]]
+        overall_pass = float(sum(1 for v in all_vals if v)) / float(len(all_vals)) if all_vals else 0.0
+        family_rates = {
+            fam: float(sum(1 for v in vals if v)) / float(len(vals))
+            for fam, vals in self.family_outcomes.items()
+            if vals
+        }
+        worst_group_pass = min(family_rates.values()) if family_rates else 0.0
+
+        prev_tier = self.TIERS[self.tier_index]
+        action = "hold"
+        all_families_ready = all(len(self.family_outcomes[fam]) >= 2 for fam in self.FAMILIES)
+
+        if (
+            self.tier_index < len(self.TIERS) - 1
+            and self.episodes_in_tier >= 8
+            and all_families_ready
+            and overall_pass >= 0.80
+            and worst_group_pass >= 0.67
+        ):
+            self.tier_index += 1
+            action = "promote"
+            self.tier_history.append(
+                {
+                    "episode_counter": int(self.episode_counter),
+                    "action": action,
+                    "from_tier": prev_tier,
+                    "to_tier": self.TIERS[self.tier_index],
+                    "episodes_in_tier": int(self.episodes_in_tier),
+                    "overall_pass": float(overall_pass),
+                    "worst_group_pass": float(worst_group_pass),
+                }
+            )
+            self.episodes_in_tier = 0
+            self.family_outcomes = {fam: [] for fam in self.FAMILIES}
+        elif self.tier_index > 0 and self.episodes_in_tier >= 8 and worst_group_pass < 0.50:
+            self.tier_index -= 1
+            action = "demote"
+            self.tier_history.append(
+                {
+                    "episode_counter": int(self.episode_counter),
+                    "action": action,
+                    "from_tier": prev_tier,
+                    "to_tier": self.TIERS[self.tier_index],
+                    "episodes_in_tier": int(self.episodes_in_tier),
+                    "overall_pass": float(overall_pass),
+                    "worst_group_pass": float(worst_group_pass),
+                }
+            )
+            self.episodes_in_tier = 0
+            self.family_outcomes = {fam: [] for fam in self.FAMILIES}
+
+        return {
+            "action": action,
+            "tier": self.TIERS[self.tier_index],
+            "tier_index": int(self.tier_index),
+            "episode_counter": int(self.episode_counter),
+            "episodes_in_tier": int(self.episodes_in_tier),
+            "overall_pass": float(overall_pass),
+            "worst_group_pass": float(worst_group_pass),
+            "family_pass_rates": {k: float(v) for k, v in family_rates.items()},
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "seed": int(self.seed),
+            "tier_index": int(self.tier_index),
+            "tier": self.tier,
+            "episode_counter": int(self.episode_counter),
+            "episodes_in_tier": int(self.episodes_in_tier),
+            "family_outcomes": {fam: list(self.family_outcomes[fam]) for fam in self.FAMILIES},
+            "tier_history": [dict(item) for item in self.tier_history],
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> AdaptiveCurriculumState:
+        if not isinstance(data, Mapping):
+            raise ValueError("AdaptiveCurriculumState payload must be a mapping")
+        return cls(
+            seed=int(data.get("seed", 42)),
+            tier_index=int(data.get("tier_index", 0)),
+            episode_counter=int(data.get("episode_counter", 0)),
+            episodes_in_tier=int(data.get("episodes_in_tier", 0)),
+            family_outcomes={
+                fam: [bool(v) for v in data.get("family_outcomes", {}).get(fam, [])]
+                for fam in cls.FAMILIES
+            },
+            tier_history=list(data.get("tier_history", [])),
+        )
+
+    def save(self, path: str | Path) -> Path:
+        target = Path(path)
+        _atomic_write_text(target, json.dumps(_json_clean(self.to_dict()), indent=2))
+        return target
+
+    @classmethod
+    def load(cls, path: str | Path) -> AdaptiveCurriculumState:
+        target = Path(path)
+        if not target.is_file():
+            raise FileNotFoundError(f"Curriculum state file not found: {target}")
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        return cls.from_dict(raw)
+
+
 def _resolve_device(requested: str | None) -> torch.device:
     if requested is None or requested == "auto":
         return torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -568,8 +760,8 @@ def stage_collect(
     curriculum: str = "static",
     env: NinoAIGazeboEnv | None = None,
 ) -> Path:
-    if curriculum not in ("static", "randomized"):
-        raise ValueError(f"Unknown curriculum {curriculum!r}; expected 'static' or 'randomized'")
+    if curriculum not in ("static", "randomized", "adr"):
+        raise ValueError(f"Unknown curriculum {curriculum!r}; expected 'static', 'randomized', or 'adr'")
     collect_dir = out_dir / "collect"
     collect_dir.mkdir(parents=True, exist_ok=True)
     archive_path = collect_dir / "collected_trajectories.npz"
@@ -581,7 +773,7 @@ def stage_collect(
         existing = load_trajectory_archive(archive_path)
         done_ids = {ep.episode_id for ep in existing}
 
-    if curriculum == "randomized":
+    if curriculum in ("randomized", "adr"):
         plan = build_randomized_collect_plan(collect_episodes, val_episodes_per_world, seed=seed)
     else:
         train_worlds = tuple(ID_WORLD_SPECS.keys())
@@ -1088,6 +1280,12 @@ def _reencode_episode_for_sac(
         nxt_obs = obs_list[idx + 1] if idx + 1 < len(obs_list) else obs_list[idx]
         req_act = np.array([alpha_to_action(tr.requested_alpha, envelope)], dtype=np.float32)
         acc_act = np.array([accepted_cmd_to_action(tr.accepted_cmd[0], tr.nominal_cmd[0], envelope)], dtype=np.float32)
+        if tr.next_privileged_obs is not None:
+            nxt_priv = tr.next_privileged_obs
+        elif idx + 1 < len(ep.transitions) and ep.transitions[idx + 1].privileged_obs is not None:
+            nxt_priv = ep.transitions[idx + 1].privileged_obs
+        else:
+            nxt_priv = tr.privileged_obs
         rebuilt.append(
             replace(
                 tr,
@@ -1095,6 +1293,8 @@ def _reencode_episode_for_sac(
                 next_obs=nxt_obs,
                 requested_action=req_act,
                 accepted_action=acc_act,
+                privileged_obs=tr.privileged_obs,
+                next_privileged_obs=nxt_priv,
             )
         )
     return rebuilt
@@ -1176,6 +1376,8 @@ def _generate_dyna_rollout_episodes(
                     governor_intervened=False,
                     terminated=False,
                     truncated=(h_step == horizon - 1),
+                    privileged_obs=anchor.privileged_obs,
+                    next_privileged_obs=anchor.privileged_obs,
                 )
             )
             cur_state = nxt_state
@@ -1237,8 +1439,8 @@ def stage_train_rl(
     seed: int | None = None,
     env: NinoAIGazeboEnv | None = None,
 ) -> Path:
-    if curriculum not in ("static", "randomized"):
-        raise ValueError(f"Unknown curriculum {curriculum!r}; expected 'static' or 'randomized'")
+    if curriculum not in ("static", "randomized", "adr"):
+        raise ValueError(f"Unknown curriculum {curriculum!r}; expected 'static', 'randomized', or 'adr'")
     rl_dir = out_dir / "train_rl"
     rl_dir.mkdir(parents=True, exist_ok=True)
     dev = torch.device(device)
@@ -1262,6 +1464,7 @@ def stage_train_rl(
     )
 
     real_episodes: list[TrajectoryArchiveEpisode] = []
+    ep_bucket_map: dict[str, str] = {}
     latest_dir = rl_dir / "latest_checkpoint"
     resume_target = Path(resume_dir) if resume_dir is not None else (latest_dir if (latest_dir / "model.pt").is_file() else None)
     if resume_target is not None:
@@ -1277,6 +1480,7 @@ def stage_train_rl(
             for ep in loaded_eps:
                 if not ep.episode_id.startswith("dyna_"):
                     real_episodes.append(ep)
+                    ep_bucket_map[ep.episode_id] = randomized_world_bucket(ep.world_key)
                 sac.replay_buffer.add_episode(ep.transitions)
 
     src_archive = Path(archive_path) if archive_path is not None else (out_dir / "collect" / "collected_trajectories.npz")
@@ -1294,6 +1498,7 @@ def stage_train_rl(
             )
             if rebuilt:
                 sac.replay_buffer.add_episode(rebuilt)
+                ep_bucket_map[rebuilt[0].episode_id] = randomized_world_bucket(ep.world_key)
         dyna_eps = _generate_dyna_rollout_episodes(
             train_collected,
             encoder=encoder,
@@ -1310,9 +1515,22 @@ def stage_train_rl(
             for _ in range(max(16, upd_per_ep * 2)):
                 sac.update()
 
-    if curriculum == "randomized":
+    adr_state: AdaptiveCurriculumState | None = None
+    adr_state_path = rl_dir / "curriculum_state.json"
+    if curriculum == "adr":
+        if adr_state_path.is_file():
+            adr_state = AdaptiveCurriculumState.load(adr_state_path)
+        elif resume_dir is not None and (Path(resume_dir) / "curriculum_state.json").is_file():
+            adr_state = AdaptiveCurriculumState.load(Path(resume_dir) / "curriculum_state.json")
+        elif resume_dir is not None and (Path(resume_dir).parent / "curriculum_state.json").is_file():
+            adr_state = AdaptiveCurriculumState.load(Path(resume_dir).parent / "curriculum_state.json")
+        else:
+            adr_state = AdaptiveCurriculumState(seed=resolved_seed)
+        rl_schedule: list[str] = []
+        tracker_worlds: Sequence[str] = ("rand_cables", "rand_ramp", "rand_pothole", "rand_mixed")
+    elif curriculum == "randomized":
         rl_schedule = build_randomized_rl_schedule(ep_target, seed=resolved_seed)
-        tracker_worlds: Sequence[str] = tuple(dict.fromkeys(randomized_world_bucket(w) for w in rl_schedule)) or cfg.gazebo.worlds
+        tracker_worlds = tuple(dict.fromkeys(randomized_world_bucket(w) for w in rl_schedule)) or cfg.gazebo.worlds
     else:
         rl_schedule = [cfg.gazebo.worlds[ep % len(cfg.gazebo.worlds)] for ep in range(ep_target)]
         tracker_worlds = cfg.gazebo.worlds
@@ -1339,6 +1557,7 @@ def stage_train_rl(
     owned_env = env is None
     gz_env = env if env is not None else NinoAIGazeboEnv.from_experiment_config(cfg, assets_root=rl_dir / "gz_assets")
     last_diag: dict[str, float] = {}
+    grad_cos_mean: float | None = None
     ep_history: list[dict[str, Any]] = []
 
     def _save_snapshot_bundle(dst_dir: Path) -> dict[str, Any]:
@@ -1355,8 +1574,13 @@ def stage_train_rl(
 
     try:
         for ep in range(start_ep, ep_target):
-            world_key = rl_schedule[ep]
-            world_bucket = randomized_world_bucket(world_key) if curriculum == "randomized" else world_key
+            if curriculum == "adr":
+                assert adr_state is not None
+                world_key = adr_state.next_world_key()
+                world_bucket = randomized_world_bucket(world_key)
+            else:
+                world_key = rl_schedule[ep]
+                world_bucket = randomized_world_bucket(world_key) if curriculum == "randomized" else world_key
             ep_id = f"{mode.value}_ep_{ep:04d}_{world_key}"
             trs, metrics = gz_env.collect_episode(
                 runtime,
@@ -1369,6 +1593,7 @@ def stage_train_rl(
 
             if trs:
                 sac.replay_buffer.add_episode(trs)
+                ep_bucket_map[ep_id] = world_bucket
                 real_episodes.append(
                     TrajectoryArchiveEpisode(
                         episode_id=ep_id,
@@ -1384,6 +1609,48 @@ def stage_train_rl(
                 n_updates = upd_per_ep + max(0, int(updates_per_step)) * len(trs)
                 for _ in range(n_updates):
                     last_diag = sac.update()
+
+            if (ep + 1) % 4 == 0 and sac.replay_buffer.num_episodes >= 4:
+                present_buckets = sorted(
+                    {
+                        ep_bucket_map[ep_trs[0].episode_id]
+                        for ep_trs in sac.replay_buffer.episodes
+                        if ep_trs[0].episode_id in ep_bucket_map
+                    }
+                )
+                if len(present_buckets) >= 2:
+                    diag_bs = min(sac.config.batch_size, 16)
+                    cos_vals: list[float] = []
+                    for i in range(len(present_buckets)):
+                        for j in range(i + 1, len(present_buckets)):
+                            if len(cos_vals) >= 6:
+                                break
+                            b_i, b_j = present_buckets[i], present_buckets[j]
+                            batch_a = sac.replay_buffer.sample_by_predicate(
+                                diag_bs,
+                                lambda ep_trs, _b=b_i: ep_bucket_map.get(ep_trs[0].episode_id) == _b,
+                                seq_len=sac.config.seq_len,
+                                burn_in=sac.config.burn_in,
+                                device=dev,
+                            )
+                            batch_b = sac.replay_buffer.sample_by_predicate(
+                                diag_bs,
+                                lambda ep_trs, _b=b_j: ep_bucket_map.get(ep_trs[0].episode_id) == _b,
+                                seq_len=sac.config.seq_len,
+                                burn_in=sac.config.burn_in,
+                                device=dev,
+                            )
+                            cos_vals.append(sac.compute_group_grad_cosine(batch_a, batch_b))
+                    if cos_vals:
+                        grad_cos_mean = float(np.mean(cos_vals))
+
+            if grad_cos_mean is not None:
+                last_diag = {**last_diag, "grad_cos_mean": grad_cos_mean}
+
+            adr_status: dict[str, Any] | None = None
+            if curriculum == "adr" and adr_state is not None:
+                adr_status = adr_state.record_outcome(world_key, bool(metrics.get("mission_pass", False)))
+                adr_state.save(adr_state_path)
 
             if wm_finetune_every > 0 and (ep + 1) % wm_finetune_every == 0:
                 real_pool = [e for e in (collected_eps + real_episodes) if not e.episode_id.startswith("dyna_")]
@@ -1429,6 +1696,10 @@ def stage_train_rl(
                         ),
                     )
 
+            extra_record: dict[str, Any] = {**metrics, **last_diag, "raw_world_key": world_key}
+            if adr_status is not None:
+                extra_record["adr_tier"] = adr_status["tier"]
+                extra_record["adr_action"] = adr_status["action"]
             rec = tracker.record_episode(
                 step=int(sac.update_steps),
                 world=world_bucket,
@@ -1440,12 +1711,12 @@ def stage_train_rl(
                 max_ct_cm=float(metrics["truth_ct_max_cm"]),
                 ay_rms=float(metrics["ay_rms"]),
                 az_rms=float(metrics["az_rms"]),
-                extra={**metrics, **last_diag, "raw_world_key": world_key},
+                extra=extra_record,
                 checkpoint_saver=_save_snapshot_bundle,
             )
             ep_history.append({"episode_idx": rec.episode_idx, "world": world_key, "bucket": world_bucket, **metrics})
 
-            if curriculum == "randomized":
+            if curriculum in ("randomized", "adr"):
                 parsed_rand = parse_randomized_world_key(world_key)
                 layout_record: dict[str, Any] = {
                     "episode_idx": int(rec.episode_idx),
@@ -1456,6 +1727,9 @@ def stage_train_rl(
                     "mission_pass": bool(metrics["mission_pass"]),
                     "layout": sample_randomized_layout(*parsed_rand).to_dict() if parsed_rand is not None else None,
                 }
+                if adr_status is not None:
+                    layout_record["adr_tier"] = adr_status["tier"]
+                    layout_record["adr_action"] = adr_status["action"]
                 with layouts_jsonl_path.open("a", encoding="utf-8") as lf:
                     lf.write(json.dumps(_json_clean(layout_record), sort_keys=True) + "\n")
                     lf.flush()
@@ -1465,24 +1739,25 @@ def stage_train_rl(
             sac.save_checkpoint(latest_dir / "model.pt", cfg.contract)
             if real_episodes:
                 save_trajectory_archive(real_episodes[-100:], latest_dir / "replay_episodes.npz")
+            trainer_state_payload: dict[str, Any] = {
+                "episode_idx": int(tracker.episode_idx),
+                "update_steps": int(sac.update_steps),
+                "best_step": tracker.best_step,
+                "mode": mode.value,
+                "curriculum": curriculum,
+            }
+            if adr_state is not None:
+                trainer_state_payload["adr_tier"] = adr_state.tier
+                trainer_state_payload["adr_tier_index"] = int(adr_state.tier_index)
             _atomic_write_text(
                 latest_dir / "trainer_state.json",
-                json.dumps(
-                    {
-                        "episode_idx": int(tracker.episode_idx),
-                        "update_steps": int(sac.update_steps),
-                        "best_step": tracker.best_step,
-                        "mode": mode.value,
-                        "curriculum": curriculum,
-                    },
-                    indent=2,
-                ),
+                json.dumps(trainer_state_payload, indent=2),
             )
     finally:
         if owned_env:
             gz_env.close()
 
-    summary = {
+    summary: dict[str, Any] = {
         "mode": mode.value,
         "curriculum": curriculum,
         "total_episodes": int(tracker.episode_idx),
@@ -1491,9 +1766,14 @@ def stage_train_rl(
         "best_step": tracker.best_step,
         "best_score": list(tracker.best_score) if tracker.best_score is not None else None,
         "last_diag": _json_clean(last_diag),
+        "grad_cos_mean": grad_cos_mean,
         "device": str(dev),
         "episodes_ran_this_call": len(ep_history),
     }
+    if adr_state is not None:
+        summary["adr_tier"] = adr_state.tier
+        summary["adr_tier_index"] = int(adr_state.tier_index)
+        summary["adr_state"] = adr_state.to_dict()
     _atomic_write_text(rl_dir / "training_summary.json", json.dumps(_json_clean(summary), indent=2))
     return rl_dir
 
@@ -1512,8 +1792,8 @@ def stage_calibrate(
     resume: bool = True,
     max_attempts: int = 3,
 ) -> Path:
-    if curriculum not in ("static", "randomized"):
-        raise ValueError(f"Unknown curriculum {curriculum!r}; expected 'static' or 'randomized'")
+    if curriculum not in ("static", "randomized", "adr"):
+        raise ValueError(f"Unknown curriculum {curriculum!r}; expected 'static', 'randomized', or 'adr'")
     cal_dir = out_dir / "calibrate"
     cal_dir.mkdir(parents=True, exist_ok=True)
     ckpt_dir = cal_dir / "checkpoints"
@@ -1535,7 +1815,7 @@ def stage_calibrate(
     )
     sac = RecurrentSAC.load_checkpoint(model_pt, cfg.contract["sha256"], device=str(dev))
 
-    if curriculum == "randomized":
+    if curriculum in ("randomized", "adr"):
         cal_worlds: tuple[str, ...] = (
             "long_hall",
             "ramp_7cm",
@@ -1786,7 +2066,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--updates-per-episode", type=int, default=None)
     parser.add_argument("--wm-finetune-every", type=int, default=10)
     parser.add_argument("--pretrain-sac", action="store_true")
-    parser.add_argument("--curriculum", default="static", choices=("static", "randomized"))
+    parser.add_argument("--curriculum", default="static", choices=("static", "randomized", "adr"))
     parser.add_argument("--mode", default="B8", choices=("B4", "B8"))
     parser.add_argument("--seed", type=int, default=None)
     return parser.parse_args(argv)
@@ -1888,6 +2168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 __all__ = [
+    "AdaptiveCurriculumState",
     "COLLECT_SCHEDULES",
     "DEFAULT_CONFIG_PATH",
     "DEFAULT_GOVERNOR_PRESETS",

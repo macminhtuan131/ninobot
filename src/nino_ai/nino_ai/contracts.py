@@ -92,6 +92,19 @@ PRED_STATE_NAMES: tuple[str, ...] = (
 
 PRED_STATE_DIM = len(PRED_STATE_NAMES)
 
+PRIVILEGED_OBS_NAMES: tuple[str, ...] = (
+    "friction_mu",
+    "payload_norm",
+    "has_cables",
+    "has_ramps",
+    "has_potholes",
+    "is_mixed",
+    "truth_ct_norm",
+    "window_sat_frac",
+)
+
+PRIVILEGED_OBS_DIM = len(PRIVILEGED_OBS_NAMES)
+
 
 def is_finite_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
@@ -213,6 +226,9 @@ class SensorSnapshot:
     fault: bool = False
     sensors_fresh: bool = True
     includes_gravity: bool = True
+    window_az_peak_m_s2: float | None = None
+    window_sat_frac: float | None = None
+    window_torque_asym: float | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.accel_xyz, tuple) or len(self.accel_xyz) != 3:
@@ -245,7 +261,17 @@ class SensorSnapshot:
         )
 
     def is_finite(self) -> bool:
-        return all(is_finite_number(v) for v in self.numeric_values())
+        if not all(is_finite_number(v) for v in self.numeric_values()):
+            return False
+        if self.window_az_peak_m_s2 is not None and not is_finite_number(self.window_az_peak_m_s2):
+            return False
+        if self.window_sat_frac is not None:
+            if not is_finite_number(self.window_sat_frac) or not (0.0 <= float(self.window_sat_frac) <= 1.0):
+                return False
+        if self.window_torque_asym is not None:
+            if not is_finite_number(self.window_torque_asym) or float(self.window_torque_asym) < 0.0:
+                return False
+        return True
 
     def has_nonnegative_ages(self) -> bool:
         return (
@@ -257,6 +283,13 @@ class SensorSnapshot:
             and self.command_age_s >= 0.0
         )
 
+    def to_dict(self) -> dict[str, Any]:
+        payload = asdict(self)
+        for key in ("window_az_peak_m_s2", "window_sat_frac", "window_torque_asym"):
+            if payload[key] is None:
+                del payload[key]
+        return payload
+
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> SensorSnapshot:
         if not isinstance(data, Mapping):
@@ -265,11 +298,18 @@ class SensorSnapshot:
         unexpected = set(data.keys()) - allowed
         if unexpected:
             raise ValueError(f"Unexpected or privileged sensor fields rejected: {sorted(unexpected)}")
-        required = {
-            f.name
-            for f in fields(cls)
-            if f.name not in ("motor_load_proxy", "permission", "emergency_stop", "fault", "sensors_fresh", "includes_gravity")
+        optional = {
+            "motor_load_proxy",
+            "permission",
+            "emergency_stop",
+            "fault",
+            "sensors_fresh",
+            "includes_gravity",
+            "window_az_peak_m_s2",
+            "window_sat_frac",
+            "window_torque_asym",
         }
+        required = {f.name for f in fields(cls) if f.name not in optional}
         missing = required - set(data.keys())
         if missing:
             raise ValueError(f"Missing required sensor fields: {sorted(missing)}")
@@ -445,6 +485,8 @@ class ReplayTransition:
     projection_state: Mapping[str, Any] | None = None
     terminated: bool = False
     truncated: bool = False
+    privileged_obs: np.ndarray | None = None
+    next_privileged_obs: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "features", _readonly_array(self.features))
@@ -458,6 +500,10 @@ class ReplayTransition:
             object.__setattr__(self, "requested_action", _readonly_array(self.requested_action))
         if self.accepted_action is not None:
             object.__setattr__(self, "accepted_action", _readonly_array(self.accepted_action))
+        if self.privileged_obs is not None:
+            object.__setattr__(self, "privileged_obs", _readonly_array(self.privileged_obs))
+        if self.next_privileged_obs is not None:
+            object.__setattr__(self, "next_privileged_obs", _readonly_array(self.next_privileged_obs))
         if self.projection_state is not None:
             object.__setattr__(self, "projection_state", MappingProxyType(dict(self.projection_state)))
         for flag_name in ("governor_intervened", "terminated", "truncated"):
