@@ -19,6 +19,7 @@ from .contracts import (
     GovernorDecision,
     OperatingEnvelope,
     RiskBreakdown,
+    apply_yaw_residual,
     is_finite_number,
 )
 from .world_model import NinoWorldEnsemble
@@ -158,9 +159,12 @@ class ProjectionPreviewAdapter:
         alphas: Sequence[float],
         health: Health,
         *,
+        yaw_residuals: Sequence[float] | None = None,
         dt_s: float | None = None,
         stop_profile: bool = False,
     ) -> tuple[tuple[tuple[float, float], ...], tuple[str, ...], bool]:
+        if yaw_residuals is not None and len(yaw_residuals) != len(alphas):
+            raise ValueError("yaw_residuals length must match alphas length")
         step_dt = self.envelope.control_dt_s if dt_s is None else float(dt_s)
         # Clone ProjectionState explicitly so multi-step preview can never touch live state.
         sim_state = ProjectionState(
@@ -172,8 +176,6 @@ class ProjectionPreviewAdapter:
         accepted_cmds: list[tuple[float, float]] = []
         reasons: list[str] = []
         feasible = True
-
-        nom_v, nom_yaw = self.clamp_nominal_for_projection(nominal_cmd)
 
         for h, alpha in enumerate(alphas):
             step_health = Health(
@@ -189,6 +191,9 @@ class ProjectionPreviewAdapter:
                 ref = (0.0, 0.0)
                 action = 1.0
             else:
+                yr = float(yaw_residuals[h]) if yaw_residuals is not None else 0.0
+                step_nom = apply_yaw_residual(nominal_cmd, yr, self.envelope) if yr != 0.0 else nominal_cmd
+                nom_v, nom_yaw = self.clamp_nominal_for_projection(step_nom)
                 ref = (nom_v, nom_yaw)
                 action = self.alpha_to_action(alpha, nom_v)
 
@@ -234,6 +239,7 @@ class CandidateGenerator:
         *,
         prev_requested_alpha: float = 1.0,
         rl_alpha: float | None = None,
+        rl_yaw_residual: float = 0.0,
     ) -> tuple[CandidateProfile, ...]:
         nom_v, nom_yaw = float(nominal_cmd[0]), float(nominal_cmd[1])
         cur_alpha = self._clip_alpha(prev_requested_alpha)
@@ -242,36 +248,70 @@ class CandidateGenerator:
         slow_cruise_target = self._clip_alpha(0.45)
         crawl_target = self.envelope.min_alpha
         recovery_target = self._clip_alpha(cur_alpha + 0.30)
+        zero_yrs = tuple(0.0 for _ in range(self.horizon))
 
-        specs: list[tuple[str, tuple[float, ...], bool]] = [
-            ("nominal", tuple(self.envelope.max_alpha for _ in range(self.horizon)), False),
+        specs: list[tuple[str, tuple[float, ...], tuple[float, ...], bool]] = [
+            ("nominal", tuple(self.envelope.max_alpha for _ in range(self.horizon)), zero_yrs, False),
             (
                 "mild_slowdown",
                 tuple(self._clip_alpha(a) for a in self._ramp(max(cur_alpha, mild_target), mild_target)),
+                zero_yrs,
                 False,
             ),
             (
                 "moderate_slowdown",
                 tuple(self._clip_alpha(a) for a in self._ramp(max(cur_alpha, moderate_target), moderate_target)),
+                zero_yrs,
                 False,
             ),
-            ("slow_cruise", tuple(slow_cruise_target for _ in range(self.horizon)), False),
-            ("crawl", tuple(crawl_target for _ in range(self.horizon)), False),
-            ("smooth_recovery", tuple(self._clip_alpha(a) for a in self._ramp(cur_alpha, recovery_target)), False),
-            ("controlled_stop", tuple(0.0 for _ in range(self.horizon)), True),
+            ("slow_cruise", tuple(slow_cruise_target for _ in range(self.horizon)), zero_yrs, False),
+            ("crawl", tuple(crawl_target for _ in range(self.horizon)), zero_yrs, False),
+            (
+                "smooth_recovery",
+                tuple(self._clip_alpha(a) for a in self._ramp(cur_alpha, recovery_target)),
+                zero_yrs,
+                False,
+            ),
+            ("controlled_stop", tuple(0.0 for _ in range(self.horizon)), zero_yrs, True),
         ]
         if rl_alpha is not None and is_finite_number(rl_alpha):
             clipped_rl = self._clip_alpha(float(rl_alpha))
-            specs.append(("rl_proposal", tuple(clipped_rl for _ in range(self.horizon)), False))
+            max_res = float(self.envelope.max_yaw_residual_rad_s)
+            clamped_yaw = (
+                max(-max_res, min(max_res, float(rl_yaw_residual)))
+                if is_finite_number(rl_yaw_residual)
+                else 0.0
+            )
+            specs.append(
+                (
+                    "rl_proposal",
+                    tuple(clipped_rl for _ in range(self.horizon)),
+                    tuple(clamped_yaw for _ in range(self.horizon)),
+                    False,
+                )
+            )
+            if abs(clamped_yaw) > 1e-3:
+                specs.append(
+                    (
+                        "rl_no_yaw_res",
+                        tuple(clipped_rl for _ in range(self.horizon)),
+                        zero_yrs,
+                        False,
+                    )
+                )
 
         profiles: list[CandidateProfile] = []
-        for name, alphas, is_stop in specs:
-            requested = tuple((0.0, 0.0) if is_stop else (nom_v * a, nom_yaw) for a in alphas)
+        for name, alphas, yaw_residuals, is_stop in specs:
+            requested = tuple(
+                (0.0, 0.0) if is_stop else apply_yaw_residual((nom_v * a, nom_yaw), yr, self.envelope)
+                for a, yr in zip(alphas, yaw_residuals)
+            )
             accepted, reasons, feasible = preview_adapter.preview_horizon(
                 live_state,
                 nominal_cmd,
                 alphas,
                 health,
+                yaw_residuals=yaw_residuals,
                 stop_profile=is_stop,
             )
             profiles.append(
@@ -283,6 +323,7 @@ class CandidateGenerator:
                     projection_reasons=reasons,
                     feasible=feasible,
                     is_fallback=is_stop,
+                    yaw_residuals=yaw_residuals,
                 )
             )
         return tuple(profiles)
@@ -369,6 +410,7 @@ class PredictiveReferenceGovernor:
         *,
         prev_requested_alpha: float = 1.0,
         rl_alpha: float | None = None,
+        rl_yaw_residual: float = 0.0,
         seed: int | None = None,
     ) -> GovernorDecision:
         t0 = time.perf_counter()
@@ -382,6 +424,7 @@ class PredictiveReferenceGovernor:
             health,
             prev_requested_alpha=prev_requested_alpha,
             rl_alpha=rl_alpha,
+            rl_yaw_residual=rl_yaw_residual,
         )
 
         breakdowns: list[RiskBreakdown] = []
@@ -502,12 +545,21 @@ class PredictiveReferenceGovernor:
             expected_progress = float(
                 np.sum(np.maximum(0.0, pred.mean_seq[:, 0]) * self.envelope.control_dt_s)
             )
-            action_dev = (
-                self.config.lambda_action
-                * float(np.mean([(a - float(rl_alpha)) ** 2 for a in profile.alphas]))
-                if rl_alpha is not None and is_finite_number(rl_alpha)
-                else 0.0
-            )
+            if rl_alpha is not None and is_finite_number(rl_alpha):
+                alpha_dev = float(np.mean([(a - float(rl_alpha)) ** 2 for a in profile.alphas]))
+                yaw_dev = 0.0
+                if self.envelope.max_yaw_residual_rad_s > 1e-12 and is_finite_number(rl_yaw_residual):
+                    clamped_rl_yr = max(
+                        -self.envelope.max_yaw_residual_rad_s,
+                        min(self.envelope.max_yaw_residual_rad_s, float(rl_yaw_residual)),
+                    )
+                    yrs = profile.yaw_residuals if profile.yaw_residuals else (0.0,) * len(profile.alphas)
+                    yaw_dev = float(
+                        np.mean([((yr - clamped_rl_yr) / self.envelope.max_yaw_residual_rad_s) ** 2 for yr in yrs])
+                    )
+                action_dev = self.config.lambda_action * (alpha_dev + yaw_dev)
+            else:
+                action_dev = 0.0
             smooth_cost = self.config.lambda_smooth * ((profile.alphas[0] - float(prev_requested_alpha)) ** 2)
             terminal_val = (
                 self.config.terminal_value_weight * float(self.terminal_value_fn(z_arr, pred.mean_seq[-1]))
@@ -555,11 +607,13 @@ class PredictiveReferenceGovernor:
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
+        rl_yaw_out = float(rl_yaw_residual) if rl_alpha is not None else None
         if acceptable_pairs and not wm_error_seen:
             # Reserve fallback stop profiles for cases where no moving candidate satisfies the risk ceilings.
             moving_pairs = [pair for pair in acceptable_pairs if not pair[0].is_fallback]
             pool = moving_pairs if moving_pairs else acceptable_pairs
             best_profile, best_risk = max(pool, key=lambda pair: pair[1].objective)
+            selected_yaw_res = float(best_profile.yaw_residuals[0]) if best_profile.yaw_residuals else 0.0
             return GovernorDecision(
                 selected_profile=best_profile.name,
                 requested_alpha=float(best_profile.alphas[0]),
@@ -572,6 +626,8 @@ class PredictiveReferenceGovernor:
                 epistemic_uncertainty=best_risk.epistemic_uncertainty,
                 inference_ms=elapsed_ms,
                 rl_alpha=rl_alpha,
+                requested_yaw_residual_rad_s=selected_yaw_res,
+                rl_yaw_residual_rad_s=rl_yaw_out,
             )
 
         fb_name, fb_alpha, fb_cmd = self._safe_fallback_profile(
@@ -613,6 +669,8 @@ class PredictiveReferenceGovernor:
             epistemic_uncertainty=reported_epistemic,
             inference_ms=elapsed_ms,
             rl_alpha=rl_alpha,
+            requested_yaw_residual_rad_s=0.0,
+            rl_yaw_residual_rad_s=rl_yaw_out,
         )
 
 

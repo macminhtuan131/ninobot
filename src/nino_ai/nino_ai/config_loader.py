@@ -16,11 +16,13 @@ from .contracts import (
     is_finite_number,
 )
 from .governor import GovernorConfig, RiskWeights
-from .learning import RecurrentSACConfig
+from .learning import PIDLagrangianConfig, RecurrentSACConfig
 from .reward import RewardConfig
 
 _PACKAGE_ROOT = Path(__file__).resolve().parent.parent
-_TOP_LEVEL_SECTIONS = frozenset({"envelope", "governor", "sac", "reward", "gazebo", "training"})
+_REQUIRED_TOP_LEVEL_SECTIONS = frozenset({"envelope", "governor", "sac", "reward", "gazebo", "training"})
+_OPTIONAL_TOP_LEVEL_SECTIONS = frozenset({"lagrangian"})
+_TOP_LEVEL_SECTIONS = _REQUIRED_TOP_LEVEL_SECTIONS | _OPTIONAL_TOP_LEVEL_SECTIONS
 
 
 class _UniqueKeysLoader(yaml.SafeLoader):
@@ -129,9 +131,11 @@ class GazeboTaskConfig:
     kp_y: float = 2.60
     kp_yaw: float = 2.20
     kd_yaw: float = 0.18
+    max_nominal_yaw_rad_s: float | None = None
     goal_xy_tolerance_m: float = 0.25
     worlds: tuple[str, ...] = ("long_hall", "ramp_7cm", "long_hall", "pothole_2cm")
     effort_drive_config: str = "config/effort_drive_matched_075ms.yaml"
+    inner_loop: str = "pi"
     urdf_file: str | None = None
     world_name: str = "long_hall"
     ros_domain_id: int = 139
@@ -162,6 +166,12 @@ class GazeboTaskConfig:
             raise ValueError("gazebo.kd_yaw must be non-negative")
         object.__setattr__(self, "kd_yaw", kd_yaw_val)
 
+        if self.max_nominal_yaw_rad_s is not None:
+            max_nom_yaw = _coerce_float(self.max_nominal_yaw_rad_s, "gazebo.max_nominal_yaw_rad_s")
+            if max_nom_yaw <= 0.0:
+                raise ValueError("gazebo.max_nominal_yaw_rad_s must be strictly positive")
+            object.__setattr__(self, "max_nominal_yaw_rad_s", max_nom_yaw)
+
         if self.goal_xy_tolerance_m >= self.route_length_m:
             raise ValueError("gazebo.goal_xy_tolerance_m must be strictly less than gazebo.route_length_m")
 
@@ -175,6 +185,11 @@ class GazeboTaskConfig:
         object.__setattr__(self, "worlds", worlds_tuple)
 
         _require_nonempty_str(self.effort_drive_config, "gazebo.effort_drive_config")
+        _require_nonempty_str(self.inner_loop, "gazebo.inner_loop")
+        if self.inner_loop not in ("pi", "dec_ladrc"):
+            raise ValueError(
+                f"gazebo.inner_loop must be 'pi' or 'dec_ladrc', got {self.inner_loop!r}"
+            )
         if self.urdf_file is not None:
             _require_nonempty_str(self.urdf_file, "gazebo.urdf_file")
         _require_nonempty_str(self.world_name, "gazebo.world_name")
@@ -198,15 +213,54 @@ class TrainingConfig:
     wm_hidden_dim: int = 128
     window_per_world: int = 2
     keep_top_k: int = 5
+    selection_mode: str = "gen2_reward"
+    feasibility_v_floor_m_s: float = 0.52
+    feasibility_sat_cap_pct: float = 25.0
+    adr_mastery_gating: bool = False
+    adr_demote_require_all_families: bool = False
+    plr_replay_prob: float = 0.0
+    tracker_tier_gated: bool = False
 
     def __post_init__(self) -> None:
-        for f in fields(self):
-            val = _require_int(getattr(self, f.name), f"training.{f.name}")
-            min_val = 0 if f.name in ("seed", "updates_per_episode") else 1
+        int_names = (
+            "seed",
+            "total_episodes",
+            "updates_per_episode",
+            "history_len",
+            "encoder_hidden_dim",
+            "encoder_latent_dim",
+            "wm_ensemble_size",
+            "wm_hidden_dim",
+            "window_per_world",
+            "keep_top_k",
+        )
+        for name in int_names:
+            val = _require_int(getattr(self, name), f"training.{name}")
+            min_val = 0 if name in ("seed", "updates_per_episode") else 1
             if val < min_val:
-                raise ValueError(f"training.{f.name} must be >= {min_val}")
+                raise ValueError(f"training.{name} must be >= {min_val}")
         if not (3 <= self.wm_ensemble_size <= 5):
             raise ValueError("training.wm_ensemble_size must lie in [3, 5]")
+        mode = _require_nonempty_str(self.selection_mode, "training.selection_mode")
+        if mode not in ("gen2_reward", "gen3_constrained"):
+            raise ValueError(
+                f"training.selection_mode must be 'gen2_reward' or 'gen3_constrained', got {mode!r}"
+            )
+        v_floor = _coerce_float(self.feasibility_v_floor_m_s, "training.feasibility_v_floor_m_s")
+        if v_floor <= 0.0:
+            raise ValueError("training.feasibility_v_floor_m_s must be strictly positive")
+        object.__setattr__(self, "feasibility_v_floor_m_s", v_floor)
+        sat_cap = _coerce_float(self.feasibility_sat_cap_pct, "training.feasibility_sat_cap_pct")
+        if not (0.0 < sat_cap <= 100.0):
+            raise ValueError("training.feasibility_sat_cap_pct must lie in (0.0, 100.0]")
+        object.__setattr__(self, "feasibility_sat_cap_pct", sat_cap)
+        _require_bool(self.adr_mastery_gating, "training.adr_mastery_gating")
+        _require_bool(self.adr_demote_require_all_families, "training.adr_demote_require_all_families")
+        _require_bool(self.tracker_tier_gated, "training.tracker_tier_gated")
+        plr_p = _coerce_float(self.plr_replay_prob, "training.plr_replay_prob")
+        if not (0.0 <= plr_p <= 1.0):
+            raise ValueError("training.plr_replay_prob must lie in [0.0, 1.0]")
+        object.__setattr__(self, "plr_replay_prob", plr_p)
 
 
 @dataclass(frozen=True)
@@ -219,6 +273,7 @@ class NinoAIExperimentConfig:
     training: TrainingConfig
     config_sha256: str = ""
     contract: Mapping[str, Any] = field(default_factory=dict)
+    lagrangian: PIDLagrangianConfig = PIDLagrangianConfig()
 
     def __post_init__(self) -> None:
         if type(self.config_sha256) is not str:
@@ -281,11 +336,18 @@ def _validate_with_config_dir(
         raise ValueError("gazebo must be a GazeboTaskConfig")
     if not isinstance(cfg.training, TrainingConfig):
         raise ValueError("training must be a TrainingConfig")
+    if not isinstance(cfg.lagrangian, PIDLagrangianConfig):
+        raise ValueError("lagrangian must be a PIDLagrangianConfig")
 
     if cfg.envelope.hardware_authorized:
         raise ValueError("hardware_authorized=True is forbidden for Gazebo experiment configs")
 
     _validate_torch_device(cfg.sac.device)
+
+    if cfg.sac.action_dim not in (1, 2):
+        raise ValueError(f"sac.action_dim must be 1 or 2, got {cfg.sac.action_dim}")
+    if cfg.sac.action_dim == 2 and cfg.envelope.max_yaw_residual_rad_s <= 0.0:
+        raise ValueError("sac.action_dim=2 requires envelope.max_yaw_residual_rad_s > 0.0")
 
     if cfg.gazebo.cruise_m_s > cfg.envelope.max_forward_m_s:
         raise ValueError(
@@ -328,6 +390,7 @@ def _validate_with_config_dir(
         "reward": asdict(cfg.reward),
         "gazebo": asdict(resolved_gazebo),
         "training": asdict(cfg.training),
+        "lagrangian": asdict(cfg.lagrangian),
         "contract_sha256": contract_dict["sha256"],
     }
     digest = _sha256_canonical(sha_payload)
@@ -340,6 +403,7 @@ def _validate_with_config_dir(
         training=cfg.training,
         config_sha256=digest,
         contract=MappingProxyType(contract_dict),
+        lagrangian=cfg.lagrangian,
     )
 
 
@@ -454,7 +518,8 @@ def _parse_gazebo(raw: Mapping[str, Any]) -> GazeboTaskConfig:
         float_fields=float_fields,
         int_fields={"ros_domain_id"},
         bool_fields={"headless", "windowed_fast_telemetry"},
-        str_fields={"effort_drive_config", "world_name"},
+        str_fields={"effort_drive_config", "inner_loop", "world_name"},
+        nullable_float_fields={"max_nominal_yaw_rad_s"},
         nullable_str_fields={"urdf_file"},
         passthrough_fields={"worlds"},
     )
@@ -463,13 +528,33 @@ def _parse_gazebo(raw: Mapping[str, Any]) -> GazeboTaskConfig:
 
 def _parse_training(raw: Mapping[str, Any]) -> TrainingConfig:
     training_fields = {f.name for f in fields(TrainingConfig)}
+    float_fields = {"feasibility_v_floor_m_s", "feasibility_sat_cap_pct", "plr_replay_prob"}
+    bool_fields = {"adr_mastery_gating", "adr_demote_require_all_families", "tracker_tier_gated"}
+    str_fields = {"selection_mode"}
+    int_fields = training_fields - float_fields - bool_fields - str_fields
     kwargs = _coerce_fields(
         raw,
         "training",
         allowed=training_fields,
-        int_fields=training_fields,
+        int_fields=int_fields,
+        float_fields=float_fields,
+        bool_fields=bool_fields,
+        str_fields=str_fields,
     )
     return TrainingConfig(**kwargs)
+
+
+def _parse_lagrangian(raw: Mapping[str, Any]) -> PIDLagrangianConfig:
+    lag_fields = {f.name for f in fields(PIDLagrangianConfig)}
+    kwargs = _coerce_fields(
+        raw,
+        "lagrangian",
+        allowed=lag_fields,
+        float_fields=lag_fields - {"enabled", "d_speed"},
+        bool_fields={"enabled"},
+        nullable_float_fields={"d_speed"},
+    )
+    return PIDLagrangianConfig(**kwargs)
 
 
 def load_experiment_config(yaml_path: str | Path) -> NinoAIExperimentConfig:
@@ -499,7 +584,7 @@ def load_experiment_config(yaml_path: str | Path) -> NinoAIExperimentConfig:
         raise ValueError(f"Malformed YAML in {resolved_yaml}: {err}") from err
 
     root = _require_mapping(raw_root, "experiment config root")
-    missing = _TOP_LEVEL_SECTIONS - set(root.keys())
+    missing = _REQUIRED_TOP_LEVEL_SECTIONS - set(root.keys())
     unknown = set(root.keys()) - _TOP_LEVEL_SECTIONS
     if missing or unknown:
         raise ValueError(
@@ -512,6 +597,11 @@ def load_experiment_config(yaml_path: str | Path) -> NinoAIExperimentConfig:
     sac = _parse_sac(_require_mapping(root["sac"], "sac"), training.encoder_latent_dim)
     reward = _parse_reward(_require_mapping(root["reward"], "reward"))
     gazebo = _parse_gazebo(_require_mapping(root["gazebo"], "gazebo"))
+    lagrangian = (
+        _parse_lagrangian(_require_mapping(root["lagrangian"], "lagrangian"))
+        if "lagrangian" in root
+        else PIDLagrangianConfig()
+    )
 
     cfg = NinoAIExperimentConfig(
         envelope=envelope,
@@ -520,6 +610,7 @@ def load_experiment_config(yaml_path: str | Path) -> NinoAIExperimentConfig:
         reward=reward,
         gazebo=gazebo,
         training=training,
+        lagrangian=lagrangian,
     )
     return _validate_with_config_dir(cfg, config_dir=resolved_yaml.parent)
 

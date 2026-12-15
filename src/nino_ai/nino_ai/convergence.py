@@ -12,6 +12,8 @@ import shutil
 from types import MappingProxyType
 from typing import Any, Callable, Mapping, Sequence
 
+from .randomized_worlds import parse_randomized_world_key
+
 CSV_COLUMNS: tuple[str, ...] = (
     "step",
     "episode_idx",
@@ -69,7 +71,7 @@ def _json_safe(value: Any) -> Any:
         return value
     if isinstance(value, float):
         if not math.isfinite(value):
-            raise ValueError(f"Non-finite float cannot be serialized to JSON: {value}")
+            return None
         return value
     if isinstance(value, Path):
         return str(value)
@@ -215,10 +217,18 @@ def _parse_best_info(info_path: Path) -> dict[str, Any] | None:
         mean_rmse_ct_cm = math.nan
         mean_az_rms = -score[2]
     timestamp = str(raw.get("timestamp") or datetime.now(timezone.utc).isoformat())
+    selection_mode = str(raw.get("selection_mode") or "gen2_reward")
+    best_tier_index = _parse_non_negative_int(raw.get("best_tier_index"))
+    if best_tier_index is None and isinstance(raw.get("extra"), Mapping):
+        best_tier_index = _parse_non_negative_int(raw["extra"].get("adr_tier_index"))
+    if best_tier_index is None:
+        best_tier_index = 0
     return {
         "step": step,
         "episode_idx": ep_idx,
         "score": score,
+        "selection_mode": selection_mode,
+        "best_tier_index": best_tier_index,
         "window_pass_rate": window_pass_rate,
         "mean_reward": mean_reward,
         "mean_rmse_ct_cm": mean_rmse_ct_cm,
@@ -318,6 +328,13 @@ def _parse_csv_row(
         return None
 
 
+def _world_family_group(world: str) -> str:
+    parsed = parse_randomized_world_key(world)
+    if parsed is not None:
+        return parsed[0]
+    return world
+
+
 class BestConvergenceTracker:
     """Track per-terrain rolling convergence and atomically persist top-k best checkpoints."""
 
@@ -328,6 +345,9 @@ class BestConvergenceTracker:
         window_per_world: int = 2,
         min_per_world: int | None = None,
         keep_top_k: int = 5,
+        selection_mode: str = "gen2_reward",
+        feasibility_v_floor_m_s: float = 0.52,
+        tier_gated: bool = False,
     ) -> None:
         if int(window_per_world) <= 0:
             raise ValueError("window_per_world must be positive")
@@ -336,6 +356,14 @@ class BestConvergenceTracker:
             raise ValueError("min_per_world must be in [1, window_per_world]")
         if int(keep_top_k) <= 0:
             raise ValueError("keep_top_k must be positive")
+        mode_str = str(selection_mode)
+        if mode_str not in ("gen2_reward", "gen3_constrained"):
+            raise ValueError(f"selection_mode must be 'gen2_reward' or 'gen3_constrained', got {selection_mode!r}")
+        v_floor_f = float(feasibility_v_floor_m_s)
+        if not math.isfinite(v_floor_f) or v_floor_f <= 0.0:
+            raise ValueError(f"feasibility_v_floor_m_s must be finite and > 0, got {feasibility_v_floor_m_s!r}")
+        if type(tier_gated) is not bool:
+            raise ValueError(f"tier_gated must be a boolean, got {tier_gated!r}")
 
         deduped = tuple(dict.fromkeys(str(w) for w in worlds if str(w)))
         if not deduped:
@@ -355,22 +383,94 @@ class BestConvergenceTracker:
         self.window_per_world = int(window_per_world)
         self.min_per_world = resolved_min
         self.keep_top_k = int(keep_top_k)
+        self.selection_mode: str = mode_str
+        self.feasibility_v_floor_m_s: float = v_floor_f
+        self.tier_gated: bool = tier_gated
 
         self._world_buffers: dict[str, deque[EpisodeMetricsRecord]] = {
             w: deque(maxlen=self.window_per_world) for w in self.expected_worlds
         }
         self.best_score: tuple[float, float, float] | None = None
         self.best_step: int | None = None
+        self.best_tier_index: int = 0
         self.episode_idx: int = 0
 
         self._load_persistent_state()
         self._ensure_csv_header()
+
+    def _record_is_feasible(self, record: EpisodeMetricsRecord) -> bool:
+        if not record.mission_pass:
+            return False
+        extra = record.extra or {}
+        raw_feas = extra.get("feasible")
+        if isinstance(raw_feas, bool):
+            return raw_feas
+        if raw_feas is not None:
+            return bool(raw_feas)
+        if record.max_ct_cm > 20.0:
+            return False
+        raw_speed = extra.get("avg_speed_m_s")
+        if raw_speed is not None:
+            try:
+                spd = float(raw_speed)
+                if not math.isfinite(spd) or spd < self.feasibility_v_floor_m_s:
+                    return False
+            except (TypeError, ValueError):
+                return False
+        return True
+
+    @staticmethod
+    def _record_hv4d_or_barn(record: EpisodeMetricsRecord) -> float:
+        extra = record.extra or {}
+        for key in ("hv4d", "barn_score"):
+            raw = extra.get(key)
+            if raw is not None:
+                try:
+                    val = float(raw)
+                    if math.isfinite(val):
+                        return val
+                except (TypeError, ValueError):
+                    continue
+        return 0.0
+
+    @staticmethod
+    def _record_tier_index(record: EpisodeMetricsRecord) -> int:
+        extra = record.extra or {}
+        raw = extra.get("adr_tier_index", 0)
+        if raw is None or isinstance(raw, bool):
+            return 0
+        try:
+            val = int(raw)
+            return val if val >= 0 else 0
+        except (TypeError, ValueError):
+            return 0
+
+    def _compute_window_tier(self) -> int:
+        window = [
+            entry
+            for w in self.expected_worlds
+            for entry in self._world_buffers.get(w, ())
+        ]
+        if not window:
+            return 0
+        threshold = math.ceil(len(window) / 2)
+        tiers = [self._record_tier_index(rec) for rec in window]
+        for cand in sorted(set(tiers), reverse=True):
+            if sum(1 for t in tiers if t >= cand) >= threshold:
+                return int(cand)
+        return 0
+
+    def _rank_key(self, tier_index: int, score: tuple[float, float, float]) -> tuple[Any, ...]:
+        if self.tier_gated and self.selection_mode == "gen3_constrained":
+            return (int(tier_index), score)
+        return (score,)
 
     def _write_state(
         self,
         *,
         best_score: tuple[float, float, float],
         best_step: int,
+        best_tier_index: int,
         window_pass_rate: float,
         mean_reward: float,
         mean_rmse_ct_cm: float,
@@ -379,8 +479,10 @@ class BestConvergenceTracker:
         timestamp: str,
     ) -> None:
         state = {
+            "selection_mode": self.selection_mode,
             "best_score": [best_score[0], best_score[1], best_score[2]],
             "best_step": int(best_step),
+            "best_tier_index": int(best_tier_index),
             "window_pass_rate": float(window_pass_rate) if math.isfinite(window_pass_rate) else None,
             "mean_reward": float(mean_reward) if math.isfinite(mean_reward) else None,
             "mean_rmse_ct_cm": float(mean_rmse_ct_cm) if math.isfinite(mean_rmse_ct_cm) else None,
@@ -398,11 +500,14 @@ class BestConvergenceTracker:
                     ep_idx = _parse_non_negative_int(state.get("episode_idx"))
                     if ep_idx is not None:
                         self.episode_idx = max(self.episode_idx, ep_idx)
+                    state_mode = str(state.get("selection_mode") or "gen2_reward")
                     parsed_score = _parse_score(state.get("best_score"))
                     parsed_step = _parse_non_negative_int(state.get("best_step"))
-                    if parsed_score is not None and parsed_step is not None:
+                    parsed_tier = _parse_non_negative_int(state.get("best_tier_index"))
+                    if state_mode == self.selection_mode and parsed_score is not None and parsed_step is not None:
                         self.best_score = parsed_score
                         self.best_step = parsed_step
+                        self.best_tier_index = 0 if parsed_tier is None else parsed_tier
             except (OSError, UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError):
                 pass
 
@@ -438,11 +543,13 @@ class BestConvergenceTracker:
         best_model_info: dict[str, Any] | None = None
         bm_info_path = self.best_model_dir / "best_info.json"
         if bm_info_path.is_file():
-            best_model_info = _parse_best_info(bm_info_path)
-            if best_model_info is not None:
-                self.episode_idx = max(self.episode_idx, best_model_info["episode_idx"])
+            parsed_bm = _parse_best_info(bm_info_path)
+            if parsed_bm is not None:
+                self.episode_idx = max(self.episode_idx, parsed_bm["episode_idx"])
+                if parsed_bm["selection_mode"] == self.selection_mode:
+                    best_model_info = parsed_bm
 
-        best_ckpt_snap: tuple[tuple[float, float, float], int, Path, dict[str, Any]] | None = None
+        best_ckpt_snap: tuple[tuple[Any, ...], int, tuple[float, float, float], int, Path, dict[str, Any]] | None = None
         if self.checkpoints_dir.is_dir():
             for entry in self.checkpoints_dir.iterdir():
                 if not entry.is_dir() or not entry.name.startswith("step_"):
@@ -454,24 +561,30 @@ class BestConvergenceTracker:
                 if info is None:
                     continue
                 self.episode_idx = max(self.episode_idx, info["episode_idx"])
-                key = (info["score"], info["step"])
+                if info["selection_mode"] != self.selection_mode:
+                    continue
+                rank = self._rank_key(info["best_tier_index"], info["score"])
+                key = (rank, info["step"])
                 if best_ckpt_snap is None or key > (best_ckpt_snap[0], best_ckpt_snap[1]):
-                    best_ckpt_snap = (info["score"], info["step"], entry, info)
+                    best_ckpt_snap = (rank, info["step"], info["score"], info["best_tier_index"], entry, info)
 
         if best_ckpt_snap is not None:
-            ckpt_score, ckpt_step, ckpt_dir, ckpt_info = best_ckpt_snap
-            if self.best_score is None or ckpt_score > self.best_score:
+            ckpt_rank, ckpt_step, ckpt_score, ckpt_tier, ckpt_dir, ckpt_info = best_ckpt_snap
+            if self.best_score is None or ckpt_rank > self._rank_key(self.best_tier_index, self.best_score):
                 self.best_score = ckpt_score
                 self.best_step = ckpt_step
+                self.best_tier_index = ckpt_tier
                 if (
                     best_model_info is None
                     or best_model_info["step"] != ckpt_step
                     or best_model_info["score"] != ckpt_score
+                    or best_model_info["best_tier_index"] != ckpt_tier
                 ):
                     self._sync_best_model_dir(ckpt_dir)
                 self._write_state(
                     best_score=ckpt_score,
                     best_step=ckpt_step,
+                    best_tier_index=ckpt_tier,
                     window_pass_rate=ckpt_info["window_pass_rate"],
                     mean_reward=ckpt_info["mean_reward"],
                     mean_rmse_ct_cm=ckpt_info["mean_rmse_ct_cm"],
@@ -483,12 +596,17 @@ class BestConvergenceTracker:
         if best_model_info is not None:
             bm_score = best_model_info["score"]
             bm_step = best_model_info["step"]
-            if self.best_score is None or bm_score > self.best_score:
+            bm_tier = best_model_info["best_tier_index"]
+            if self.best_score is None or self._rank_key(bm_tier, bm_score) > self._rank_key(
+                self.best_tier_index, self.best_score
+            ):
                 self.best_score = bm_score
                 self.best_step = bm_step
+                self.best_tier_index = bm_tier
                 self._write_state(
                     best_score=bm_score,
                     best_step=bm_step,
+                    best_tier_index=bm_tier,
                     window_pass_rate=best_model_info["window_pass_rate"],
                     mean_reward=best_model_info["mean_reward"],
                     mean_rmse_ct_cm=best_model_info["mean_rmse_ct_cm"],
@@ -503,11 +621,18 @@ class BestConvergenceTracker:
             )
             if has_best_model_files:
                 csv_score, csv_step, csv_record = best_csv_candidate
+                csv_tier = (
+                    self._record_tier_index(csv_record)
+                    if (self.tier_gated and self.selection_mode == "gen3_constrained")
+                    else 0
+                )
                 self.best_score = csv_score
                 self.best_step = csv_step
+                self.best_tier_index = csv_tier
                 self._write_state(
                     best_score=csv_score,
                     best_step=csv_step,
+                    best_tier_index=csv_tier,
                     window_pass_rate=csv_record.window_pass_rate,
                     mean_reward=csv_record.mean_reward,
                     mean_rmse_ct_cm=csv_record.mean_rmse_ct_cm,
@@ -540,6 +665,8 @@ class BestConvergenceTracker:
             per_world[w] = {
                 "episodes": n,
                 "pass_rate": sum(1.0 for e in entries if e.mission_pass) / n,
+                "feasible_pass_rate": sum(1.0 for e in entries if self._record_is_feasible(e)) / n,
+                "mean_hv4d": sum(self._record_hv4d_or_barn(e) for e in entries) / n,
                 "mean_reward": sum(e.ep_reward for e in entries) / n,
                 "mean_rmse_ct_cm": sum(e.rmse_ct_cm for e in entries) / n,
                 "mean_az_rms": sum(e.az_rms for e in entries) / n,
@@ -551,7 +678,18 @@ class BestConvergenceTracker:
         mean_reward = sum(per_world[w]["mean_reward"] for w in self.expected_worlds) / nw
         mean_rmse_ct_cm = sum(per_world[w]["mean_rmse_ct_cm"] for w in self.expected_worlds) / nw
         mean_az_rms = sum(per_world[w]["mean_az_rms"] for w in self.expected_worlds) / nw
-        score = (round(window_pass_rate, 6), float(mean_reward), float(-mean_az_rms))
+
+        if self.selection_mode == "gen3_constrained":
+            family_buckets: dict[str, list[float]] = {}
+            for w in self.expected_worlds:
+                fam = _world_family_group(w)
+                family_buckets.setdefault(fam, []).append(per_world[w]["feasible_pass_rate"])
+            worst_group_feasible_pass = min(sum(vals) / len(vals) for vals in family_buckets.values())
+            overall_feasible_pass = sum(per_world[w]["feasible_pass_rate"] for w in self.expected_worlds) / nw
+            mean_hv4d = sum(per_world[w]["mean_hv4d"] for w in self.expected_worlds) / nw
+            score = (round(worst_group_feasible_pass, 6), round(overall_feasible_pass, 6), float(mean_hv4d))
+        else:
+            score = (round(window_pass_rate, 6), float(mean_reward), float(-mean_az_rms))
         return True, window_pass_rate, mean_reward, mean_rmse_ct_cm, mean_az_rms, per_world, score
 
     def _save_best_snapshot(
@@ -560,6 +698,7 @@ class BestConvergenceTracker:
         step: int,
         episode_idx: int,
         candidate_score: tuple[float, float, float],
+        candidate_tier_index: int,
         window_pass_rate: float,
         mean_reward: float,
         mean_rmse_ct_cm: float,
@@ -581,6 +720,8 @@ class BestConvergenceTracker:
             best_info: dict[str, Any] = {
                 "step": int(step),
                 "episode_idx": int(episode_idx),
+                "selection_mode": self.selection_mode,
+                "best_tier_index": int(candidate_tier_index),
                 "score": [candidate_score[0], candidate_score[1], candidate_score[2]],
                 "window_pass_rate": float(window_pass_rate),
                 "mean_reward": float(mean_reward),
@@ -614,6 +755,7 @@ class BestConvergenceTracker:
         self._write_state(
             best_score=candidate_score,
             best_step=step,
+            best_tier_index=candidate_tier_index,
             window_pass_rate=window_pass_rate,
             mean_reward=mean_reward,
             mean_rmse_ct_cm=mean_rmse_ct_cm,
@@ -640,24 +782,17 @@ class BestConvergenceTracker:
                 d.rmdir()
 
     def _prune_checkpoints(self) -> None:
-        scored: list[tuple[tuple[float, float, float, int], Path]] = []
+        scored: list[tuple[tuple[Any, ...], Path]] = []
         for entry in self.checkpoints_dir.iterdir():
             if not entry.is_dir() or not entry.name.startswith("step_"):
                 continue
             info_path = entry / "best_info.json"
             if not info_path.is_file():
                 continue
-            try:
-                info = json.loads(info_path.read_text(encoding="utf-8"))
-                key = (
-                    round(float(info["window_pass_rate"]), 6),
-                    float(info["mean_reward"]),
-                    -float(info["mean_az_rms"]),
-                    int(info.get("step", 0)),
-                )
-                scored.append((key, entry))
-            except Exception:
+            info = _parse_best_info(info_path)
+            if info is None:
                 continue
+            scored.append(((self._rank_key(info["best_tier_index"], info["score"]), int(info["step"])), entry))
 
         scored.sort(key=lambda item: item[0], reverse=True)
         for _, victim in scored[self.keep_top_k :]:
@@ -715,6 +850,12 @@ class BestConvergenceTracker:
         az_rms: float,
         extra: Mapping[str, Any] | None = None,
         checkpoint_saver: Callable[[Path], Mapping[str, Any] | None] | None = None,
+        *,
+        feasible: bool | None = None,
+        hv4d: float | None = None,
+        avg_speed_m_s: float | None = None,
+        barn_score: float | None = None,
+        vdv_z_iso: float | None = None,
     ) -> EpisodeMetricsRecord:
         world_str = str(world)
         if not world_str:
@@ -731,6 +872,21 @@ class BestConvergenceTracker:
         az_f = _require_finite("az_rms", az_rms)
         mission_pass_b = bool(mission_pass)
 
+        merged_extra: dict[str, Any] | None = dict(extra) if extra is not None else None
+        explicit_gen3: dict[str, Any] = {}
+        if feasible is not None:
+            explicit_gen3["feasible"] = bool(feasible)
+        if hv4d is not None:
+            explicit_gen3["hv4d"] = float(hv4d)
+        if avg_speed_m_s is not None:
+            explicit_gen3["avg_speed_m_s"] = float(avg_speed_m_s)
+        if barn_score is not None:
+            explicit_gen3["barn_score"] = float(barn_score)
+        if vdv_z_iso is not None:
+            explicit_gen3["vdv_z_iso"] = float(vdv_z_iso)
+        if explicit_gen3:
+            merged_extra = {**(merged_extra or {}), **explicit_gen3}
+
         next_ep_idx = self.episode_idx + 1
         base_record = EpisodeMetricsRecord(
             step=step_i,
@@ -744,7 +900,7 @@ class BestConvergenceTracker:
             max_ct_cm=max_ct_f,
             ay_rms=ay_f,
             az_rms=az_f,
-            extra=extra,
+            extra=merged_extra,
         )
         buf = self._world_buffers.setdefault(world_str, deque(maxlen=self.window_per_world))
         buf.append(base_record)
@@ -761,21 +917,30 @@ class BestConvergenceTracker:
 
         is_new_best = False
         if window_ready and candidate_score is not None:
-            if self.best_score is None or candidate_score > self.best_score:
+            window_tier = (
+                self._compute_window_tier()
+                if (self.tier_gated and self.selection_mode == "gen3_constrained")
+                else 0
+            )
+            if self.best_score is None or self._rank_key(window_tier, candidate_score) > self._rank_key(
+                self.best_tier_index, self.best_score
+            ):
                 self._save_best_snapshot(
                     step=step_i,
                     episode_idx=next_ep_idx,
                     candidate_score=candidate_score,
+                    candidate_tier_index=window_tier,
                     window_pass_rate=window_pass_rate,
                     mean_reward=mean_reward,
                     mean_rmse_ct_cm=mean_rmse_ct_cm,
                     mean_az_rms=mean_az_rms,
                     per_world=per_world,
-                    extra=extra,
+                    extra=merged_extra,
                     checkpoint_saver=checkpoint_saver,
                 )
                 self.best_score = candidate_score
                 self.best_step = step_i
+                self.best_tier_index = window_tier
                 is_new_best = True
 
         self.episode_idx = next_ep_idx
@@ -798,7 +963,7 @@ class BestConvergenceTracker:
             mean_az_rms=mean_az_rms,
             is_new_best=is_new_best,
             candidate_score=candidate_score,
-            extra=extra,
+            extra=merged_extra,
         )
         self._append_csv_row(record)
         return record

@@ -86,6 +86,7 @@ TIER_FRICTION_RANGES: dict[str, tuple[float, float]] = {
     "medium": (0.82, 1.05),
     "hard": (0.78, 1.05),
 }
+MIN_ADR_FRICTION_MU = 0.45
 
 TIER_POTHOLE_DEPTH_RANGES: dict[str, tuple[float, float]] = {
     "easy": (0.010, 0.018),
@@ -297,7 +298,25 @@ def _cavity_half_x(cavity: RandomizedPotholeCavity) -> float:
     return 0.5 * cavity.outer_diameter_m
 
 
-def validate_layout(layout: RandomizedWorldLayout) -> None:
+def _resolve_friction_bounds(tier: str, friction_mu_min: float | None) -> tuple[float, float]:
+    tier_mu_lo, mu_hi = TIER_FRICTION_RANGES[tier]
+    if friction_mu_min is None:
+        return tier_mu_lo, mu_hi
+    if isinstance(friction_mu_min, bool) or not math.isfinite(float(friction_mu_min)):
+        raise ValueError(f"friction_mu_min must be a finite number, got {friction_mu_min!r}")
+    mu_min_f = float(friction_mu_min)
+    if not (MIN_ADR_FRICTION_MU - 1e-6 <= mu_min_f <= mu_hi + 1e-6):
+        raise ValueError(
+            f"friction_mu_min {mu_min_f} out of allowed range [{MIN_ADR_FRICTION_MU}, {mu_hi}]"
+        )
+    return min(tier_mu_lo, mu_min_f), mu_hi
+
+
+def validate_layout(
+    layout: RandomizedWorldLayout,
+    *,
+    friction_mu_min: float | None = None,
+) -> None:
     if layout.family not in RANDOMIZED_FAMILIES:
         raise ValueError(f"Unknown randomized family: {layout.family!r}")
     if layout.tier not in RANDOMIZED_TIERS:
@@ -308,7 +327,7 @@ def validate_layout(layout: RandomizedWorldLayout) -> None:
     if layout.world_key != expected_key:
         raise ValueError(f"world_key mismatch: expected {expected_key!r}, got {layout.world_key!r}")
 
-    mu_lo, mu_hi = TIER_FRICTION_RANGES[layout.tier]
+    mu_lo, mu_hi = _resolve_friction_bounds(layout.tier, friction_mu_min)
     if not math.isfinite(layout.friction_mu) or not (mu_lo - 1e-6 <= layout.friction_mu <= mu_hi + 1e-6):
         raise ValueError(
             f"friction_mu {layout.friction_mu} out of tier {layout.tier!r} range [{mu_lo}, {mu_hi}]"
@@ -996,7 +1015,13 @@ def _sample_mixed_family(
     return tuple(cables), tuple(ramps), tuple(pothole_zones)
 
 
-def sample_randomized_layout(family: str, tier: str, seed: int) -> RandomizedWorldLayout:
+def sample_randomized_layout(
+    family: str,
+    tier: str,
+    seed: int,
+    *,
+    friction_mu_min: float | None = None,
+) -> RandomizedWorldLayout:
     if family not in RANDOMIZED_FAMILIES:
         raise ValueError(f"Unknown randomized family {family!r}; expected one of {RANDOMIZED_FAMILIES}")
     if tier not in RANDOMIZED_TIERS:
@@ -1008,7 +1033,7 @@ def sample_randomized_layout(family: str, tier: str, seed: int) -> RandomizedWor
     tier_idx = RANDOMIZED_TIERS.index(tier)
     rng = np.random.default_rng(np.random.SeedSequence([seed, fam_idx + 11, tier_idx + 101]))
 
-    mu_lo, mu_hi = TIER_FRICTION_RANGES[tier]
+    mu_lo, mu_hi = _resolve_friction_bounds(tier, friction_mu_min)
     friction_mu = round(float(rng.uniform(mu_lo, mu_hi)), 4)
     payload = _sample_payload(rng, tier)
 
@@ -1032,7 +1057,7 @@ def sample_randomized_layout(family: str, tier: str, seed: int) -> RandomizedWor
         pothole_zones=pothole_zones,
         payload=payload,
     )
-    validate_layout(layout)
+    validate_layout(layout, friction_mu_min=friction_mu_min)
     return layout
 
 
@@ -1418,6 +1443,7 @@ def generate_randomized_world_assets(
     *,
     base_worlds_dir: Path | None = None,
     base_xacro: Path | None = None,
+    friction_mu_min: float | None = None,
 ) -> tuple[GeneratedWorldAssets, RandomizedWorldLayout]:
     parsed = parse_randomized_world_key(world_key)
     if parsed is None:
@@ -1425,7 +1451,7 @@ def generate_randomized_world_assets(
             f"Invalid randomized world_key {world_key!r}; expected rand_<family>_<tier>_s<seed>"
         )
     family, tier, seed = parsed
-    layout = sample_randomized_layout(family, tier, seed)
+    layout = sample_randomized_layout(family, tier, seed, friction_mu_min=friction_mu_min)
 
     worlds_root = Path(base_worlds_dir) if base_worlds_dir is not None else TORQUE_WORLDS_DIR
     src_sdf = (worlds_root / "long_hall.sdf").resolve()
@@ -1530,6 +1556,196 @@ def generate_randomized_world_assets(
     return assets, layout
 
 
+@dataclass(frozen=True)
+class PLRLevelEntry:
+    world_key: str
+    regret: float
+    seen_count: int
+    last_seen_ep: int
+    unsolvable: bool = False
+
+    def __post_init__(self) -> None:
+        if type(self.world_key) is not str or not self.world_key.strip():
+            raise ValueError("world_key must be a non-empty string")
+        if isinstance(self.regret, bool) or not math.isfinite(float(self.regret)) or float(self.regret) < 0.0:
+            raise ValueError("regret must be finite and >= 0.0")
+        if type(self.seen_count) is not int or self.seen_count < 1:
+            raise ValueError("seen_count must be an integer >= 1")
+        if type(self.last_seen_ep) is not int or self.last_seen_ep < 0:
+            raise ValueError("last_seen_ep must be an integer >= 0")
+        if type(self.unsolvable) is not bool:
+            raise ValueError("unsolvable must be a boolean")
+        object.__setattr__(self, "regret", float(self.regret))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "world_key": self.world_key,
+            "regret": float(self.regret),
+            "seen_count": int(self.seen_count),
+            "last_seen_ep": int(self.last_seen_ep),
+            "unsolvable": bool(self.unsolvable),
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PLRLevelEntry:
+        return cls(
+            world_key=str(data["world_key"]),
+            regret=float(data["regret"]),
+            seen_count=int(data["seen_count"]),
+            last_seen_ep=int(data["last_seen_ep"]),
+            unsolvable=bool(data.get("unsolvable", False)),
+        )
+
+
+class PLRLevelBuffer:
+    def __init__(
+        self,
+        *,
+        alpha: float = 1.0,
+        staleness_coef: float = 0.1,
+        eps: float = 1e-3,
+        max_entries: int = 256,
+        entries: dict[str, PLRLevelEntry] | list[PLRLevelEntry] | tuple[PLRLevelEntry, ...] | None = None,
+        total_ep: int = 0,
+    ) -> None:
+        if isinstance(alpha, bool) or not math.isfinite(float(alpha)) or float(alpha) < 0.0:
+            raise ValueError("alpha must be finite and >= 0.0")
+        if isinstance(staleness_coef, bool) or not math.isfinite(float(staleness_coef)) or float(staleness_coef) < 0.0:
+            raise ValueError("staleness_coef must be finite and >= 0.0")
+        if isinstance(eps, bool) or not math.isfinite(float(eps)) or float(eps) <= 0.0:
+            raise ValueError("eps must be finite and > 0.0")
+        if type(max_entries) is not int or max_entries < 1:
+            raise ValueError("max_entries must be an integer >= 1")
+        if type(total_ep) is not int or total_ep < 0:
+            raise ValueError("total_ep must be an integer >= 0")
+
+        self.alpha = float(alpha)
+        self.staleness_coef = float(staleness_coef)
+        self.eps = float(eps)
+        self.max_entries = max_entries
+        self._total_ep = total_ep
+        self._entries: dict[str, PLRLevelEntry] = {}
+        if entries is not None:
+            seq = entries.values() if isinstance(entries, dict) else entries
+            for item in seq:
+                self._entries[item.world_key] = item
+                self._total_ep = max(self._total_ep, item.last_seen_ep)
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, PLRLevelBuffer):
+            return NotImplemented
+        return (
+            self.alpha == other.alpha
+            and self.staleness_coef == other.staleness_coef
+            and self.eps == other.eps
+            and self.max_entries == other.max_entries
+            and self._total_ep == other._total_ep
+            and self._entries == other._entries
+        )
+
+    @property
+    def active_count(self) -> int:
+        return sum(1 for e in self._entries.values() if not e.unsolvable)
+
+    @property
+    def entries(self) -> dict[str, PLRLevelEntry]:
+        return dict(self._entries)
+
+    def record(
+        self,
+        world_key: str,
+        ep_idx: int,
+        regret: float,
+        unsolvable: bool = False,
+    ) -> PLRLevelEntry:
+        if type(ep_idx) is not int or ep_idx < 0:
+            raise ValueError("ep_idx must be an integer >= 0")
+        if isinstance(regret, bool) or not math.isfinite(float(regret)):
+            raise ValueError("regret must be a finite number")
+        prev = self._entries.get(world_key)
+        seen_count = prev.seen_count + 1 if prev is not None else 1
+        entry = PLRLevelEntry(
+            world_key=world_key,
+            regret=max(0.0, float(regret)),
+            seen_count=seen_count,
+            last_seen_ep=ep_idx,
+            unsolvable=bool(unsolvable),
+        )
+        self._entries[world_key] = entry
+        self._total_ep = max(self._total_ep, ep_idx)
+        if len(self._entries) > self.max_entries:
+            victim_key = min(
+                self._entries.keys(),
+                key=lambda k: (
+                    not self._entries[k].unsolvable,
+                    self._entries[k].regret,
+                    self._entries[k].last_seen_ep,
+                    k,
+                ),
+            )
+            del self._entries[victim_key]
+        return entry
+
+    def weights(self) -> dict[str, float]:
+        out: dict[str, float] = {}
+        for wk, entry in self._entries.items():
+            if entry.unsolvable:
+                continue
+            staleness = max(0, self._total_ep - entry.last_seen_ep)
+            regret_term = (max(0.0, entry.regret) + self.eps) ** self.alpha
+            staleness_bonus = 1.0 + self.staleness_coef * staleness
+            out[wk] = float(regret_term * staleness_bonus)
+        return out
+
+    def sample_world_key(self, rng: Any = None) -> str | None:
+        w_map = self.weights()
+        if not w_map:
+            return None
+        keys = list(w_map.keys())
+        vals = [w_map[k] for k in keys]
+        total = float(sum(vals))
+        if total <= 0.0 or not math.isfinite(total):
+            return keys[0]
+        if rng is None:
+            rng = np.random.default_rng()
+        u = float(rng.random()) * total
+        acc = 0.0
+        for k, w in zip(keys, vals):
+            acc += w
+            if u <= acc:
+                return k
+        return keys[-1]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "alpha": float(self.alpha),
+            "staleness_coef": float(self.staleness_coef),
+            "eps": float(self.eps),
+            "max_entries": int(self.max_entries),
+            "total_ep": int(self._total_ep),
+            "entries": {k: v.to_dict() for k, v in self._entries.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> PLRLevelBuffer:
+        raw_entries = data.get("entries", {})
+        parsed_entries = {
+            str(k): PLRLevelEntry.from_dict(v)
+            for k, v in raw_entries.items()
+        }
+        return cls(
+            alpha=float(data.get("alpha", 1.0)),
+            staleness_coef=float(data.get("staleness_coef", 0.1)),
+            eps=float(data.get("eps", 1e-3)),
+            max_entries=int(data.get("max_entries", 256)),
+            entries=parsed_entries,
+            total_ep=int(data.get("total_ep", 0)),
+        )
+
+
 __all__ = [
     "ACTIVE_X_MAX",
     "ACTIVE_X_MIN",
@@ -1538,6 +1754,9 @@ __all__ = [
     "MAX_POTHOLE_SLOPE_DEG",
     "MAX_RAMP_SLOPE_DEG",
     "MAX_TRAPEZOID_RAMP_SLOPE_DEG",
+    "MIN_ADR_FRICTION_MU",
+    "PLRLevelBuffer",
+    "PLRLevelEntry",
     "RANDOMIZED_FAMILIES",
     "RANDOMIZED_TIERS",
     "RAMP_SPECS",

@@ -1,0 +1,524 @@
+{
+  "mode": "B4",
+  "curriculum": "adr",
+  "total_episodes": 100,
+  "target_episodes": 100,
+  "update_steps": 2475,
+  "best_step": 1150,
+  "best_score": [
+    1.0,
+    1.0,
+    0.2982514242246417
+  ],
+  "last_diag": {
+    "critic_loss": 20.50824546813965,
+    "actor_loss": 4.490947246551514,
+    "alpha_loss": -0.3613314926624298,
+    "alpha": 0.0037029176019132137,
+    "q_mean": -4.519367218017578,
+    "log_prob_mean": 0.6354540586471558,
+    "lagrangian_penalty_mean": 0.5727800726890564,
+    "grad_cos_mean": 0.4140153756986062
+  },
+  "grad_cos_mean": 0.4140153756986062,
+  "device": "cpu",
+  "episodes_ran_this_call": 100,
+  "adr_tier": "easy",
+  "adr_tier_index": 0,
+  "hard_friction_min_mu": 0.78,
+  "adr_state": {
+    "seed": 42,
+    "tier_index": 0,
+    "tier": "easy",
+    "episode_counter": 100,
+    "episodes_in_tier": 7,
+    "family_outcomes": {
+      "mixed": [
+        true,
+        false
+      ],
+      "cables": [
+        true,
+        false
+      ],
+      "ramp": [
+        true
+      ],
+      "pothole": [
+        true,
+        true
+      ]
+    },
+    "tier_history": [
+      {
+        "episode_counter": 11,
+        "action": "promote",
+        "from_tier": "easy",
+        "to_tier": "medium",
+        "episodes_in_tier": 11,
+        "overall_pass": 1.0,
+        "worst_group_pass": 1.0
+      },
+      {
+        "episode_counter": 22,
+        "action": "demote",
+        "from_tier": "medium",
+        "to_tier": "easy",
+        "episodes_in_tier": 11,
+        "overall_pass": 0.7272727272727273,
+        "worst_group_pass": 0.0
+      },
+      {
+        "episode_counter": 38,
+        "action": "promote",
+        "from_tier": "easy",
+        "to_tier": "medium",
+        "episodes_in_tier": 16,
+        "overall_pass": 1.0,
+        "worst_group_pass": 1.0
+      },
+      {
+        "episode_counter": 55,
+        "action": "demote",
+        "from_tier": "medium",
+        "to_tier": "easy",
+        "episodes_in_tier": 17,
+        "overall_pass": 0.7,
+        "worst_group_pass": 0.0
+      },
+      {
+        "episode_counter": 85,
+        "action": "promote",
+        "from_tier": "easy",
+        "to_tier": "medium",
+        "episodes_in_tier": 30,
+        "overall_pass": 1.0,
+        "worst_group_pass": 1.0
+      },
+      {
+        "episode_counter": 93,
+        "action": "demote",
+        "from_tier": "medium",
+        "to_tier": "easy",
+        "episodes_in_tier": 8,
+        "overall_pass": 0.75,
+        "worst_group_pass": 0.0
+      }
+    ],
+    "mastery_gating": true,
+    "plr_replay_prob": 0.5,
+    "hard_friction_min_mu": 0.78,
+    "sat_cap_pct": 30.0,
+    "demote_require_all_families": true,
+    "plr_draw_counter": 100,
+    "last_choice_source": "adr_fresh",
+    "plr_buffer": {
+      "alpha": 1.0,
+      "staleness_coef": 0.1,
+      "eps": 0.001,
+      "max_entries": 256,
+      "total_ep": 99,
+      "entries": {
+        "rand_mixed_easy_s3042": {
+          "world_key": "rand_mixed_easy_s3042",
+          "regret": 3.0638527870178223,
+          "seen_count": 6,
+          "last_seen_ep": 34,
+          "unsolvable": false
+        },
+        "rand_ramp_easy_s3044": {
+          "world_key": "rand_ramp_easy_s3044",
+          "regret": 0.3988456726074219,
+          "seen_count": 4,
+          "last_seen_ep": 16,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3047": {
+          "world_key": "rand_cables_easy_s3047",
+          "regret": 0.3092619776725769,
+          "seen_count": 3,
+          "last_seen_ep": 9,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3049": {
+          "world_key": "rand_pothole_easy_s3049",
+          "regret": 13.805448532104492,
+          "seen_count": 4,
+          "last_seen_ep": 78,
+          "unsolvable": false
+        },
+        "rand_mixed_easy_s3050": {
+          "world_key": "rand_mixed_easy_s3050",
+          "regret": 0.09562639147043228,
+          "seen_count": 1,
+          "last_seen_ep": 8,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3053": {
+          "world_key": "rand_pothole_medium_s3053",
+          "regret": 0.2874632179737091,
+          "seen_count": 1,
+          "last_seen_ep": 11,
+          "unsolvable": false
+        },
+        "rand_mixed_medium_s3054": {
+          "world_key": "rand_mixed_medium_s3054",
+          "regret": 25.74948958518249,
+          "seen_count": 5,
+          "last_seen_ep": 98,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3057": {
+          "world_key": "rand_pothole_medium_s3057",
+          "regret": 0.41433829069137573,
+          "seen_count": 1,
+          "last_seen_ep": 15,
+          "unsolvable": false
+        },
+        "rand_cables_medium_s3059": {
+          "world_key": "rand_cables_medium_s3059",
+          "regret": 1.2094652172885083,
+          "seen_count": 2,
+          "last_seen_ep": 21,
+          "unsolvable": false
+        },
+        "rand_ramp_medium_s3060": {
+          "world_key": "rand_ramp_medium_s3060",
+          "regret": 1.2925902605056763,
+          "seen_count": 2,
+          "last_seen_ep": 27,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3061": {
+          "world_key": "rand_pothole_medium_s3061",
+          "regret": 6.580751419067383,
+          "seen_count": 3,
+          "last_seen_ep": 40,
+          "unsolvable": false
+        },
+        "rand_mixed_medium_s3062": {
+          "world_key": "rand_mixed_medium_s3062",
+          "regret": 13.50407600402832,
+          "seen_count": 5,
+          "last_seen_ep": 96,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3065": {
+          "world_key": "rand_pothole_easy_s3065",
+          "regret": 5.799866676330566,
+          "seen_count": 2,
+          "last_seen_ep": 32,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3067": {
+          "world_key": "rand_cables_easy_s3067",
+          "regret": 1.125806829597468,
+          "seen_count": 1,
+          "last_seen_ep": 25,
+          "unsolvable": false
+        },
+        "rand_mixed_easy_s3070": {
+          "world_key": "rand_mixed_easy_s3070",
+          "regret": 7.547844409942627,
+          "seen_count": 3,
+          "last_seen_ep": 50,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3071": {
+          "world_key": "rand_cables_easy_s3071",
+          "regret": 4.963173866271973,
+          "seen_count": 2,
+          "last_seen_ep": 35,
+          "unsolvable": false
+        },
+        "rand_ramp_easy_s3072": {
+          "world_key": "rand_ramp_easy_s3072",
+          "regret": 33.9759407043457,
+          "seen_count": 3,
+          "last_seen_ep": 82,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3079": {
+          "world_key": "rand_cables_easy_s3079",
+          "regret": 8.792964267729708,
+          "seen_count": 3,
+          "last_seen_ep": 49,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3081": {
+          "world_key": "rand_pothole_medium_s3081",
+          "regret": 4.668879508972168,
+          "seen_count": 3,
+          "last_seen_ep": 42,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3085": {
+          "world_key": "rand_pothole_medium_s3085",
+          "regret": 16.586959838867188,
+          "seen_count": 4,
+          "last_seen_ep": 62,
+          "unsolvable": false
+        },
+        "rand_mixed_medium_s3086": {
+          "world_key": "rand_mixed_medium_s3086",
+          "regret": 30.452621459960938,
+          "seen_count": 2,
+          "last_seen_ep": 68,
+          "unsolvable": false
+        },
+        "rand_ramp_medium_s3088": {
+          "world_key": "rand_ramp_medium_s3088",
+          "regret": 5.542677879333496,
+          "seen_count": 1,
+          "last_seen_ep": 46,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3089": {
+          "world_key": "rand_pothole_medium_s3089",
+          "regret": 1.6085309982299805,
+          "seen_count": 1,
+          "last_seen_ep": 47,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3093": {
+          "world_key": "rand_pothole_medium_s3093",
+          "regret": 19.257307052612305,
+          "seen_count": 3,
+          "last_seen_ep": 77,
+          "unsolvable": false
+        },
+        "rand_mixed_medium_s3094": {
+          "world_key": "rand_mixed_medium_s3094",
+          "regret": 5.652235507965088,
+          "seen_count": 1,
+          "last_seen_ep": 52,
+          "unsolvable": false
+        },
+        "rand_ramp_medium_s3096": {
+          "world_key": "rand_ramp_medium_s3096",
+          "regret": 15.35714340209961,
+          "seen_count": 1,
+          "last_seen_ep": 54,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3097": {
+          "world_key": "rand_pothole_easy_s3097",
+          "regret": 12.040752410888672,
+          "seen_count": 1,
+          "last_seen_ep": 55,
+          "unsolvable": false
+        },
+        "rand_ramp_easy_s3100": {
+          "world_key": "rand_ramp_easy_s3100",
+          "regret": 11.71870231628418,
+          "seen_count": 2,
+          "last_seen_ep": 71,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3101": {
+          "world_key": "rand_pothole_easy_s3101",
+          "regret": 8.53913402557373,
+          "seen_count": 1,
+          "last_seen_ep": 59,
+          "unsolvable": false
+        },
+        "rand_mixed_easy_s3102": {
+          "world_key": "rand_mixed_easy_s3102",
+          "regret": 27.595535278320312,
+          "seen_count": 2,
+          "last_seen_ep": 88,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3103": {
+          "world_key": "rand_cables_easy_s3103",
+          "regret": 12.590148973022197,
+          "seen_count": 1,
+          "last_seen_ep": 61,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3105": {
+          "world_key": "rand_pothole_easy_s3105",
+          "regret": 14.519123077392578,
+          "seen_count": 1,
+          "last_seen_ep": 63,
+          "unsolvable": false
+        },
+        "rand_mixed_easy_s3106": {
+          "world_key": "rand_mixed_easy_s3106",
+          "regret": 19.904701232910156,
+          "seen_count": 3,
+          "last_seen_ep": 84,
+          "unsolvable": false
+        },
+        "rand_ramp_easy_s3108": {
+          "world_key": "rand_ramp_easy_s3108",
+          "regret": 16.990798950195312,
+          "seen_count": 1,
+          "last_seen_ep": 66,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3111": {
+          "world_key": "rand_cables_easy_s3111",
+          "regret": 20.231464020134663,
+          "seen_count": 2,
+          "last_seen_ep": 85,
+          "unsolvable": false
+        },
+        "rand_mixed_easy_s3114": {
+          "world_key": "rand_mixed_easy_s3114",
+          "regret": 7.911564898383418,
+          "seen_count": 1,
+          "last_seen_ep": 72,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3115": {
+          "world_key": "rand_cables_easy_s3115",
+          "regret": 3.3212344646453857,
+          "seen_count": 2,
+          "last_seen_ep": 79,
+          "unsolvable": false
+        },
+        "rand_ramp_easy_s3116": {
+          "world_key": "rand_ramp_easy_s3116",
+          "regret": 12.134355545043945,
+          "seen_count": 1,
+          "last_seen_ep": 74,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3117": {
+          "world_key": "rand_pothole_easy_s3117",
+          "regret": 19.186767578125,
+          "seen_count": 1,
+          "last_seen_ep": 75,
+          "unsolvable": false
+        },
+        "rand_mixed_easy_s3118": {
+          "world_key": "rand_mixed_easy_s3118",
+          "regret": 12.180337905883789,
+          "seen_count": 1,
+          "last_seen_ep": 76,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3123": {
+          "world_key": "rand_cables_easy_s3123",
+          "regret": 3.2883970737457275,
+          "seen_count": 1,
+          "last_seen_ep": 81,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3125": {
+          "world_key": "rand_pothole_easy_s3125",
+          "regret": 34.98847961425781,
+          "seen_count": 1,
+          "last_seen_ep": 83,
+          "unsolvable": false
+        },
+        "rand_ramp_medium_s3128": {
+          "world_key": "rand_ramp_medium_s3128",
+          "regret": 14.490737915039062,
+          "seen_count": 1,
+          "last_seen_ep": 86,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3129": {
+          "world_key": "rand_pothole_medium_s3129",
+          "regret": 40.20939254760742,
+          "seen_count": 1,
+          "last_seen_ep": 87,
+          "unsolvable": false
+        },
+        "rand_cables_medium_s3131": {
+          "world_key": "rand_cables_medium_s3131",
+          "regret": 12.417037545641673,
+          "seen_count": 1,
+          "last_seen_ep": 89,
+          "unsolvable": false
+        },
+        "rand_ramp_medium_s3132": {
+          "world_key": "rand_ramp_medium_s3132",
+          "regret": 24.153139114379883,
+          "seen_count": 1,
+          "last_seen_ep": 90,
+          "unsolvable": false
+        },
+        "rand_pothole_medium_s3133": {
+          "world_key": "rand_pothole_medium_s3133",
+          "regret": 21.393115997314453,
+          "seen_count": 1,
+          "last_seen_ep": 91,
+          "unsolvable": false
+        },
+        "rand_mixed_medium_s3134": {
+          "world_key": "rand_mixed_medium_s3134",
+          "regret": 20.983787536621094,
+          "seen_count": 1,
+          "last_seen_ep": 92,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3135": {
+          "world_key": "rand_cables_easy_s3135",
+          "regret": 17.122028350830078,
+          "seen_count": 1,
+          "last_seen_ep": 93,
+          "unsolvable": false
+        },
+        "rand_ramp_easy_s3136": {
+          "world_key": "rand_ramp_easy_s3136",
+          "regret": 28.19826316833496,
+          "seen_count": 1,
+          "last_seen_ep": 94,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3137": {
+          "world_key": "rand_pothole_easy_s3137",
+          "regret": 17.964332580566406,
+          "seen_count": 1,
+          "last_seen_ep": 95,
+          "unsolvable": false
+        },
+        "rand_cables_easy_s3139": {
+          "world_key": "rand_cables_easy_s3139",
+          "regret": 23.92345856175028,
+          "seen_count": 1,
+          "last_seen_ep": 97,
+          "unsolvable": false
+        },
+        "rand_pothole_easy_s3141": {
+          "world_key": "rand_pothole_easy_s3141",
+          "regret": 20.50824546813965,
+          "seen_count": 1,
+          "last_seen_ep": 99,
+          "unsolvable": false
+        }
+      }
+    }
+  },
+  "lagrangian": {
+    "lambdas": [
+      0.0,
+      0.0,
+      0.0,
+      1.4141716467534977
+    ],
+    "integrals": [
+      0.0,
+      0.0,
+      0.0,
+      9.913756267788118
+    ],
+    "prev_deltas": [
+      -0.25,
+      -0.364985298846609,
+      -0.3,
+      -0.08624373221188156
+    ],
+    "episode_count": 100,
+    "last_deltas": [
+      -0.25,
+      -0.364985298846609,
+      -0.3,
+      -0.08624373221188156
+    ]
+  },
+  "lam_speed": 1.4141716467534977
+}

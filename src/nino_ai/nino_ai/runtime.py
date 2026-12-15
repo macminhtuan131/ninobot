@@ -29,6 +29,7 @@ from .contracts import (
     ReplayTransition,
     SafetyVerdict,
     SensorSnapshot,
+    apply_yaw_residual,
     is_finite_number,
 )
 from .governor import (
@@ -46,8 +47,11 @@ from .history import (
 from .learning import (
     RecurrentSAC,
     accepted_cmd_to_action,
+    accepted_cmd_to_controls_action,
     action_to_alpha,
+    action_to_controls,
     alpha_to_action,
+    controls_to_action,
 )
 from .safety import SafetySupervisor
 from .world_model import NinoWorldEnsemble
@@ -115,6 +119,8 @@ class RuntimeStepTrace:
     latent_z: np.ndarray | None = None
     pred_state: np.ndarray | None = None
     features_norm: np.ndarray | None = None
+    rl_requested_yaw_residual_rad_s: float | None = None
+    requested_yaw_residual_rad_s: float = 0.0
 
     def __post_init__(self) -> None:
         if self.projection_state is not None:
@@ -239,6 +245,8 @@ class NinoAIRuntime:
         slowdown_settings: SlowdownSettings | None = None,
         governor_config: GovernorConfig | None = None,
         alpha_schedule: Callable[[int, SensorSnapshot], float] | None = None,
+        yaw_residual_schedule: Callable[[int, SensorSnapshot], float] | None = None,
+        action_dim: int | None = None,
     ) -> None:
         self.envelope = envelope
         self.mode = mode if isinstance(mode, ControllerMode) else ControllerMode(mode)
@@ -282,6 +290,7 @@ class NinoAIRuntime:
         self.sac_policy = sac_policy
         self.safety = safety if safety is not None else SafetySupervisor(envelope)
         self._alpha_schedule = alpha_schedule
+        self._yaw_residual_schedule = yaw_residual_schedule
 
         if self.mode in (ControllerMode.RECURRENT_SAC, ControllerMode.RMBRL_RG) and self.sac_policy is None:
             raise ValueError(f"Mode {self.mode.value} requires a RecurrentSAC policy")
@@ -292,7 +301,15 @@ class NinoAIRuntime:
                 f"RecurrentSAC obs_dim ({self.sac_policy.config.obs_dim}) != runtime obs_dim ({self.obs_dim})"
             )
 
-        self._action_dim = self.sac_policy.config.action_dim if self.sac_policy is not None else 1
+        self._action_dim = (
+            int(action_dim)
+            if action_dim is not None
+            else (
+                self.sac_policy.config.action_dim
+                if self.sac_policy is not None
+                else (2 if yaw_residual_schedule is not None else 1)
+            )
+        )
         self._projection_state = ProjectionState()
         self._encoder_hidden: torch.Tensor | MultiTimescaleHidden = self.temporal_encoder.reset_state(1)
         self._actor_hidden: torch.Tensor | None = (
@@ -514,6 +531,7 @@ class NinoAIRuntime:
         health: Health,
         *,
         rl_alpha: float | None,
+        rl_yaw_residual: float = 0.0,
         inject_model_failure: bool,
         seed: int | None,
     ) -> GovernorDecision:
@@ -535,6 +553,7 @@ class NinoAIRuntime:
                 health,
                 prev_requested_alpha=self._prev_requested_alpha,
                 rl_alpha=rl_alpha,
+                rl_yaw_residual=rl_yaw_residual,
                 seed=seed,
             )
         return self.governor.select(
@@ -545,14 +564,21 @@ class NinoAIRuntime:
             health,
             prev_requested_alpha=self._prev_requested_alpha,
             rl_alpha=rl_alpha,
+            rl_yaw_residual=rl_yaw_residual,
             seed=seed,
         )
 
-    def _update_prev_accepted_action(self, final_v: float, nominal_v: float) -> None:
-        scalar = accepted_cmd_to_action(final_v, nominal_v, self.envelope)
-        arr = np.zeros(self._action_dim, dtype=np.float32)
-        arr[0] = scalar
-        self._prev_accepted_action = arr
+    def _update_prev_accepted_action(
+        self,
+        final_cmd: tuple[float, float],
+        nominal_cmd: tuple[float, float],
+    ) -> None:
+        self._prev_accepted_action = accepted_cmd_to_controls_action(
+            final_cmd,
+            nominal_cmd,
+            self.envelope,
+            action_dim=self._action_dim,
+        )
 
     def step(
         self,
@@ -696,8 +722,10 @@ class NinoAIRuntime:
         policy_obs = self._build_policy_obs(latent_z, features_norm, nominal_cmd, risk_summary)
 
         rl_requested_alpha: float | None = None
+        rl_requested_yaw_res: float | None = None
         governor_decision: GovernorDecision | None = None
         selected_alpha = 1.0
+        selected_yaw_res = 0.0
         epistemic_uncertainty = 0.0
         fallback_used = False
         governor_intervened = False
@@ -711,6 +739,10 @@ class NinoAIRuntime:
                 selected_alpha = max(self.envelope.min_alpha, min(self.envelope.max_alpha, raw_alpha))
             else:
                 selected_alpha = 1.0
+            if self._yaw_residual_schedule is not None and self.envelope.max_yaw_residual_rad_s > 0.0:
+                raw_yaw_res = float(self._yaw_residual_schedule(self._step_counter, snapshot))
+                max_yr = float(self.envelope.max_yaw_residual_rad_s)
+                selected_yaw_res = max(-max_yr, min(max_yr, raw_yaw_res))
         elif self.mode == ControllerMode.REACTIVE_GOVERNOR:
             left_target = self._projection_state.final_wheel_m_s[0] / self.envelope.wheel_radius_l_m
             right_target = self._projection_state.final_wheel_m_s[1] / self.envelope.wheel_radius_r_m
@@ -746,8 +778,11 @@ class NinoAIRuntime:
                 deterministic=deterministic,
             )
             self._actor_hidden = next_actor_h
-            rl_requested_alpha = action_to_alpha(float(action_np[0]), self.envelope)
+            rl_requested_alpha, rl_yaw_res = action_to_controls(action_np, self.envelope)
             selected_alpha = rl_requested_alpha
+            if self._action_dim >= 2:
+                rl_requested_yaw_res = rl_yaw_res
+                selected_yaw_res = rl_yaw_res
         elif self.mode == ControllerMode.PREDICTIVE_GOVERNOR:
             governor_decision = self._select_governor_decision(
                 latent_z,
@@ -759,6 +794,7 @@ class NinoAIRuntime:
                 seed=rollout_seed,
             )
             selected_alpha = governor_decision.requested_alpha
+            selected_yaw_res = governor_decision.requested_yaw_residual_rad_s
             epistemic_uncertainty = governor_decision.epistemic_uncertainty
             fallback_used = governor_decision.fallback_used
             stop_requested = selected_alpha <= 0.0 or governor_decision.selected_profile == "controlled_stop"
@@ -772,7 +808,9 @@ class NinoAIRuntime:
                 deterministic=deterministic,
             )
             self._actor_hidden = next_actor_h
-            rl_requested_alpha = action_to_alpha(float(action_np[0]), self.envelope)
+            rl_requested_alpha, rl_yaw_res = action_to_controls(action_np, self.envelope)
+            if self._action_dim >= 2:
+                rl_requested_yaw_res = rl_yaw_res
 
             governor_decision = self._select_governor_decision(
                 latent_z,
@@ -780,18 +818,23 @@ class NinoAIRuntime:
                 nominal_cmd,
                 health,
                 rl_alpha=rl_requested_alpha,
+                rl_yaw_residual=(rl_yaw_res if self._action_dim >= 2 else 0.0),
                 inject_model_failure=inject_model_failure or probe_failed,
                 seed=rollout_seed,
             )
             selected_alpha = governor_decision.requested_alpha
+            selected_yaw_res = governor_decision.requested_yaw_residual_rad_s
             epistemic_uncertainty = governor_decision.epistemic_uncertainty
             fallback_used = governor_decision.fallback_used
             stop_requested = selected_alpha <= 0.0 or governor_decision.selected_profile == "controlled_stop"
             governor_intervened = (
-                abs(selected_alpha - rl_requested_alpha) > 1e-3 or governor_decision.fallback_used
+                abs(selected_alpha - rl_requested_alpha) > 1e-3
+                or (self._action_dim >= 2 and abs(selected_yaw_res - rl_yaw_res) > 1e-3)
+                or governor_decision.fallback_used
             )
 
         if stop_requested:
+            selected_yaw_res = 0.0
             proj_res = project_slowdown(
                 self.slowdown_settings,
                 self._projection_state,
@@ -801,7 +844,12 @@ class NinoAIRuntime:
                 health,
             )
         else:
-            proj_nom = self.preview_adapter.clamp_nominal_for_projection(nominal_cmd)
+            effective_nom = (
+                apply_yaw_residual(nominal_cmd, selected_yaw_res, self.envelope)
+                if (self._action_dim >= 2 or selected_yaw_res != 0.0)
+                else nominal_cmd
+            )
+            proj_nom = self.preview_adapter.clamp_nominal_for_projection(effective_nom)
             proj_action = self.preview_adapter.alpha_to_action(selected_alpha, proj_nom[0])
             proj_res = project_slowdown(
                 self.slowdown_settings,
@@ -844,7 +892,7 @@ class NinoAIRuntime:
 
         self._prev_accepted_cmd = final_cmd
         self._prev_requested_alpha = selected_alpha
-        self._update_prev_accepted_action(final_cmd[0], nominal_cmd[0])
+        self._update_prev_accepted_action(final_cmd, nominal_cmd)
 
         total_ms = (time.perf_counter() - t0) * 1000.0
         return RuntimeStepTrace(
@@ -868,6 +916,8 @@ class NinoAIRuntime:
             latent_z=latent_z,
             pred_state=pred_state,
             features_norm=features_norm,
+            rl_requested_yaw_residual_rad_s=rl_requested_yaw_res,
+            requested_yaw_residual_rad_s=selected_yaw_res,
         )
 
     def build_replay_transition(
@@ -886,10 +936,17 @@ class NinoAIRuntime:
         if trace.policy_obs is None or trace.pred_state is None or trace.features_norm is None:
             raise ValueError("Cannot build ReplayTransition from a warmup or invalid trace")
         req_alpha = trace.rl_requested_alpha if trace.rl_requested_alpha is not None else trace.requested_alpha
-        req_action = np.array([alpha_to_action(req_alpha, self.envelope)], dtype=np.float32)
-        acc_action = np.array(
-            [accepted_cmd_to_action(trace.final_cmd[0], trace.nominal_cmd[0], self.envelope)],
-            dtype=np.float32,
+        req_yaw_res = (
+            trace.rl_requested_yaw_residual_rad_s
+            if trace.rl_requested_yaw_residual_rad_s is not None
+            else trace.requested_yaw_residual_rad_s
+        )
+        req_action = controls_to_action(req_alpha, req_yaw_res, self.envelope, action_dim=self._action_dim)
+        acc_action = accepted_cmd_to_controls_action(
+            trace.final_cmd,
+            trace.nominal_cmd,
+            self.envelope,
+            action_dim=self._action_dim,
         )
         return ReplayTransition(
             episode_id=episode_id,
@@ -912,6 +969,7 @@ class NinoAIRuntime:
             projection_state=trace.projection_state,
             terminated=bool(terminated),
             truncated=bool(truncated),
+            requested_yaw_residual_rad_s=float(req_yaw_res),
         )
 
 

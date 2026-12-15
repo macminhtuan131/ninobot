@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import deque
 import copy
 from dataclasses import asdict, dataclass
+import json
 import math
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
@@ -19,6 +20,7 @@ from .contracts import (
     contract_identity,
     is_finite_number,
 )
+from .convergence import _atomic_write_text
 
 LOG_STD_MIN = -5.0
 LOG_STD_MAX = 2.0
@@ -54,6 +56,73 @@ def accepted_cmd_to_action(
         return -1.0
     ratio = max(0.0, min(1.0, float(accepted_v_m_s) / float(nominal_v_m_s)))
     return alpha_to_action(max(envelope.min_alpha, min(envelope.max_alpha, ratio)), envelope)
+
+
+def action_to_yaw_residual(
+    action_val: float,
+    envelope: OperatingEnvelope = OperatingEnvelope(),
+) -> float:
+    if not is_finite_number(action_val):
+        raise ValueError("action_val must be finite")
+    clipped = max(-1.0, min(1.0, float(action_val)))
+    return float(clipped * envelope.max_yaw_residual_rad_s)
+
+
+def yaw_residual_to_action(
+    delta_omega: float,
+    envelope: OperatingEnvelope = OperatingEnvelope(),
+) -> float:
+    if not is_finite_number(delta_omega):
+        raise ValueError("delta_omega must be finite")
+    max_res = float(envelope.max_yaw_residual_rad_s)
+    if max_res <= 1e-12:
+        return 0.0
+    return float(max(-1.0, min(1.0, float(delta_omega) / max_res)))
+
+
+def action_to_controls(
+    action: Sequence[float] | np.ndarray,
+    envelope: OperatingEnvelope = OperatingEnvelope(),
+) -> tuple[float, float]:
+    arr = np.asarray(action, dtype=np.float64).reshape(-1)
+    if arr.size == 0 or not np.all(np.isfinite(arr)):
+        raise ValueError("action must be a non-empty finite sequence")
+    alpha = action_to_alpha(float(arr[0]), envelope)
+    delta_omega = action_to_yaw_residual(float(arr[1]), envelope) if arr.size >= 2 else 0.0
+    return (alpha, delta_omega)
+
+
+def controls_to_action(
+    alpha: float,
+    delta_omega: float = 0.0,
+    envelope: OperatingEnvelope = OperatingEnvelope(),
+    *,
+    action_dim: int = 1,
+) -> np.ndarray:
+    if action_dim == 1:
+        return np.array([alpha_to_action(alpha, envelope)], dtype=np.float32)
+    if action_dim == 2:
+        return np.array(
+            [alpha_to_action(alpha, envelope), yaw_residual_to_action(delta_omega, envelope)],
+            dtype=np.float32,
+        )
+    raise ValueError(f"action_dim must be 1 or 2, got {action_dim}")
+
+
+def accepted_cmd_to_controls_action(
+    accepted_cmd: tuple[float, float],
+    nominal_cmd: tuple[float, float],
+    envelope: OperatingEnvelope = OperatingEnvelope(),
+    *,
+    action_dim: int = 1,
+) -> np.ndarray:
+    alpha_act = accepted_cmd_to_action(float(accepted_cmd[0]), float(nominal_cmd[0]), envelope)
+    if action_dim == 1:
+        return np.array([alpha_act], dtype=np.float32)
+    if action_dim == 2:
+        yaw_res = float(accepted_cmd[1]) - float(nominal_cmd[1])
+        return np.array([alpha_act, yaw_residual_to_action(yaw_res, envelope)], dtype=np.float32)
+    raise ValueError(f"action_dim must be 1 or 2, got {action_dim}")
 
 
 @dataclass(frozen=True)
@@ -119,6 +188,7 @@ class SequenceBatch:
     episode_ids: tuple[str, ...]
     privileged_obs_seq: torch.Tensor | None = None
     next_privileged_obs_seq: torch.Tensor | None = None
+    cost_seq: torch.Tensor | None = None
 
 
 class RecurrentActor(nn.Module):
@@ -368,10 +438,15 @@ class SequenceReplayBuffer:
     def _extract_requested_action(self, tr: ReplayTransition) -> np.ndarray:
         if tr.requested_action is not None:
             out = np.asarray(tr.requested_action, dtype=np.float32).reshape(-1)
-        elif self.action_dim == 1:
-            out = np.array([alpha_to_action(tr.requested_alpha, self.envelope)], dtype=np.float32)
+        elif self.action_dim in (1, 2):
+            out = controls_to_action(
+                tr.requested_alpha,
+                tr.requested_yaw_residual_rad_s,
+                self.envelope,
+                action_dim=self.action_dim,
+            )
         else:
-            raise ValueError("requested_action is required when action_dim > 1")
+            raise ValueError("requested_action is required when action_dim > 2")
         if out.shape != (self.action_dim,) or not np.all(np.isfinite(out)):
             raise ValueError(f"Expected finite requested_action of shape ({self.action_dim},), got {out.shape}")
         return out
@@ -379,13 +454,15 @@ class SequenceReplayBuffer:
     def _extract_accepted_action(self, tr: ReplayTransition) -> np.ndarray:
         if tr.accepted_action is not None:
             out = np.asarray(tr.accepted_action, dtype=np.float32).reshape(-1)
-        elif self.action_dim == 1:
-            out = np.array(
-                [accepted_cmd_to_action(tr.accepted_cmd[0], tr.nominal_cmd[0], self.envelope)],
-                dtype=np.float32,
+        elif self.action_dim in (1, 2):
+            out = accepted_cmd_to_controls_action(
+                tr.accepted_cmd,
+                tr.nominal_cmd,
+                self.envelope,
+                action_dim=self.action_dim,
             )
         else:
-            raise ValueError("accepted_action is required when action_dim > 1")
+            raise ValueError("accepted_action is required when action_dim > 2")
         if out.shape != (self.action_dim,) or not np.all(np.isfinite(out)):
             raise ValueError(f"Expected finite accepted_action of shape ({self.action_dim},), got {out.shape}")
         return out
@@ -502,6 +579,12 @@ class SequenceReplayBuffer:
         if not episodes_list:
             raise ValueError("No episodes match episode_filter in SequenceReplayBuffer")
 
+        lengths = np.asarray([len(ep) for ep in episodes_list], dtype=np.float64)
+        probs = lengths / lengths.sum()
+        chosen_indices = self._rng.choice(len(episodes_list), size=batch_size, replace=True, p=probs)
+        chosen_eps = [episodes_list[int(ep_idx)] for ep_idx in chosen_indices]
+        cost_dim = max((len(tr.costs) for ep in chosen_eps for tr in ep), default=3)
+
         total_len = burn_in + seq_len
         obs_batch = np.zeros((batch_size, total_len, self.obs_dim), dtype=np.float32)
         next_obs_batch = np.zeros((batch_size, total_len, self.obs_dim), dtype=np.float32)
@@ -509,6 +592,7 @@ class SequenceReplayBuffer:
         replay_act_batch = np.zeros((batch_size, total_len, self.action_dim), dtype=np.float32)
         accepted_act_batch = np.zeros((batch_size, total_len, self.action_dim), dtype=np.float32)
         reward_batch = np.zeros((batch_size, total_len, 1), dtype=np.float32)
+        cost_batch = np.zeros((batch_size, total_len, cost_dim), dtype=np.float32)
         terminated_batch = np.zeros((batch_size, total_len, 1), dtype=np.float32)
         truncated_batch = np.zeros((batch_size, total_len, 1), dtype=np.float32)
         burn_in_mask = np.zeros((batch_size, total_len, 1), dtype=np.float32)
@@ -525,12 +609,7 @@ class SequenceReplayBuffer:
         )
         ep_ids: list[str] = []
 
-        lengths = np.asarray([len(ep) for ep in episodes_list], dtype=np.float64)
-        probs = lengths / lengths.sum()
-        chosen_indices = self._rng.choice(len(episodes_list), size=batch_size, replace=True, p=probs)
-
-        for b, ep_idx in enumerate(chosen_indices):
-            ep = episodes_list[int(ep_idx)]
+        for b, ep in enumerate(chosen_eps):
             ep_len = len(ep)
             ep_ids.append(ep[0].episode_id)
 
@@ -563,6 +642,8 @@ class SequenceReplayBuffer:
                 replay_act_batch[b, slot] = self._extract_requested_action(tr)
                 accepted_act_batch[b, slot] = self._extract_accepted_action(tr)
                 reward_batch[b, slot, 0] = float(tr.reward)
+                c_arr = np.asarray(tr.costs, dtype=np.float32)
+                cost_batch[b, slot, : c_arr.shape[0]] = c_arr
                 terminated_batch[b, slot, 0] = 1.0 if tr.terminated else 0.0
                 truncated_batch[b, slot, 0] = 1.0 if tr.truncated else 0.0
                 if priv_batch is not None and next_priv_batch is not None:
@@ -591,6 +672,7 @@ class SequenceReplayBuffer:
             next_privileged_obs_seq=(
                 torch.as_tensor(next_priv_batch, device=dev) if next_priv_batch is not None else None
             ),
+            cost_seq=torch.as_tensor(cost_batch, device=dev),
         )
 
     def sample_by_predicate(
@@ -827,7 +909,12 @@ class RecurrentSAC:
             return 0.0
         return max(-1.0, min(1.0, cos))
 
-    def update(self, batch: SequenceBatch | None = None) -> dict[str, float]:
+    def update(
+        self,
+        batch: SequenceBatch | None = None,
+        *,
+        lagrangian_lambdas: Sequence[float] | None = None,
+    ) -> dict[str, float]:
         cfg = self.config
         if batch is None:
             batch = self.replay_buffer.sample(
@@ -853,6 +940,26 @@ class RecurrentSAC:
         replay_act_tr = batch.replay_action_seq[:, burn_in:, :].to(self.device)
         acc_act_tr = batch.accepted_action_seq[:, burn_in:, :].to(self.device)
         reward_tr = batch.reward_seq[:, burn_in:, :].to(self.device)
+        penalty_tr: torch.Tensor | None = None
+        effective_reward_tr = reward_tr
+        if lagrangian_lambdas is not None:
+            if isinstance(lagrangian_lambdas, (str, bytes)) or not hasattr(lagrangian_lambdas, "__len__"):
+                raise ValueError("lagrangian_lambdas must be a 3-tuple or 4-tuple of finite non-negative numbers")
+            lam_seq = tuple(lagrangian_lambdas)
+            if len(lam_seq) not in (3, 4) or not all(
+                is_finite_number(lam) and float(lam) >= 0.0 for lam in lam_seq
+            ):
+                raise ValueError("lagrangian_lambdas must be a 3-tuple or 4-tuple of finite non-negative numbers")
+            if batch.cost_seq is not None and batch.cost_seq.shape[-1] > 0:
+                active_dim = min(len(lam_seq), int(batch.cost_seq.shape[-1]))
+                cost_tr = torch.clamp(batch.cost_seq[:, burn_in:, :active_dim].to(self.device), min=0.0, max=20.0)
+                lam_t = torch.as_tensor(
+                    [float(x) for x in lam_seq[:active_dim]],
+                    dtype=reward_tr.dtype,
+                    device=self.device,
+                ).view(1, 1, active_dim)
+                penalty_tr = (cost_tr * lam_t).sum(dim=-1, keepdim=True)
+                effective_reward_tr = reward_tr - penalty_tr
         terminated_tr = batch.terminated_mask[:, burn_in:, :].to(self.device)
         train_mask = batch.train_mask[:, burn_in:, :].to(self.device)
         priv_tr = (
@@ -882,7 +989,7 @@ class RecurrentSAC:
             next_logp = next_logp_all[:, 1:, :]
             min_q_target = torch.min(q1_t_all[:, 1:, :], q2_t_all[:, 1:, :]) - alpha * next_logp
             bootstrap = 1.0 - terminated_tr
-            target_q = reward_tr + cfg.gamma * bootstrap * min_q_target
+            target_q = effective_reward_tr + cfg.gamma * bootstrap * min_q_target
 
         q1, q2, _ = self.critic(critic_obs_tr, prev_act_tr, replay_act_tr, h_critic)
         critic_loss = (((q1 - target_q).pow(2) + (q2 - target_q).pow(2)) * train_mask).sum() / denom
@@ -922,7 +1029,7 @@ class RecurrentSAC:
         self.update_steps += 1
         q_mean = float((0.5 * (q1.detach() + q2.detach()) * train_mask).sum().item() / denom.item())
         log_prob_mean = float((pi_logp.detach() * train_mask).sum().item() / denom.item())
-        return {
+        diag = {
             "critic_loss": float(critic_loss.detach().cpu().item()),
             "actor_loss": float(actor_loss.detach().cpu().item()),
             "alpha_loss": float(alpha_loss.detach().cpu().item()),
@@ -930,6 +1037,9 @@ class RecurrentSAC:
             "q_mean": q_mean,
             "log_prob_mean": log_prob_mean,
         }
+        if penalty_tr is not None:
+            diag["lagrangian_penalty_mean"] = float((penalty_tr.detach() * train_mask).sum().item() / denom.item())
+        return diag
 
     def save_checkpoint(
         self,
@@ -1008,11 +1118,280 @@ class RecurrentSAC:
         return agent
 
 
+def _validate_cost_tuple(
+    values: Sequence[float],
+    name: str,
+    *,
+    allowed_lengths: tuple[int, ...] = (3, 4),
+) -> tuple[float, ...]:
+    if isinstance(values, (str, bytes)) or not hasattr(values, "__len__"):
+        raise ValueError(f"{name} must be a tuple of length {allowed_lengths} of finite numbers")
+    vals = tuple(values)
+    if len(vals) not in allowed_lengths or not all(is_finite_number(v) for v in vals):
+        raise ValueError(f"{name} must be a tuple of length {allowed_lengths} of finite numbers")
+    return tuple(float(v) for v in vals)
+
+
+def _resize_channel_tuple(values: tuple[float, ...], target_len: int) -> tuple[float, ...]:
+    if len(values) == target_len:
+        return values
+    if len(values) < target_len:
+        return values + (0.0,) * (target_len - len(values))
+    return values[:target_len]
+
+
+@dataclass(frozen=True)
+class PIDLagrangianConfig:
+    enabled: bool = False
+    d_ct: float = 0.25
+    d_shock: float = 0.40
+    d_sat: float = 0.20
+    d_speed: float | None = None
+    kp: float = 0.40
+    ki: float = 0.15
+    kd: float = 0.05
+    lambda_max: float = 3.0
+    integral_max: float = 10.0
+
+    def __post_init__(self) -> None:
+        if type(self.enabled) is not bool:
+            raise ValueError("enabled must be a boolean")
+        for name in ("d_ct", "d_shock", "d_sat", "kp", "ki", "kd", "integral_max"):
+            val = getattr(self, name)
+            if not (is_finite_number(val) and float(val) >= 0.0):
+                raise ValueError(f"{name} must be finite and >= 0.0")
+            object.__setattr__(self, name, float(val))
+        if self.d_speed is not None:
+            if not (is_finite_number(self.d_speed) and float(self.d_speed) > 0.0):
+                raise ValueError("d_speed must be finite and > 0.0")
+            object.__setattr__(self, "d_speed", float(self.d_speed))
+        if not (is_finite_number(self.lambda_max) and float(self.lambda_max) > 0.0):
+            raise ValueError("lambda_max must be finite and > 0.0")
+        object.__setattr__(self, "lambda_max", float(self.lambda_max))
+
+
+@dataclass
+class PIDLagrangianState:
+    lambdas: tuple[float, ...] = (0.0, 0.0, 0.0)
+    integrals: tuple[float, ...] = (0.0, 0.0, 0.0)
+    prev_deltas: tuple[float, ...] = (0.0, 0.0, 0.0)
+    episode_count: int = 0
+    last_deltas: tuple[float, ...] = (0.0, 0.0, 0.0)
+
+    def __post_init__(self) -> None:
+        self.lambdas = _validate_cost_tuple(self.lambdas, "lambdas")
+        self.integrals = _validate_cost_tuple(self.integrals, "integrals")
+        self.prev_deltas = _validate_cost_tuple(self.prev_deltas, "prev_deltas")
+        self.last_deltas = _validate_cost_tuple(self.last_deltas, "last_deltas")
+        lengths = {len(self.lambdas), len(self.integrals), len(self.prev_deltas), len(self.last_deltas)}
+        if len(lengths) != 1:
+            raise ValueError("lambdas, integrals, prev_deltas, and last_deltas must have matching length")
+        if type(self.episode_count) is not int or self.episode_count < 0:
+            raise ValueError("episode_count must be an integer >= 0")
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "lambdas": [float(x) for x in self.lambdas],
+            "integrals": [float(x) for x in self.integrals],
+            "prev_deltas": [float(x) for x in self.prev_deltas],
+            "episode_count": int(self.episode_count),
+            "last_deltas": [float(x) for x in self.last_deltas],
+        }
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> PIDLagrangianState:
+        if not isinstance(data, Mapping):
+            raise ValueError("PIDLagrangianState payload must be a mapping")
+        lambdas = _validate_cost_tuple(data.get("lambdas", (0.0, 0.0, 0.0)), "lambdas")
+        default_zeros = (0.0,) * len(lambdas)
+        return cls(
+            lambdas=lambdas,
+            integrals=_validate_cost_tuple(data.get("integrals", default_zeros), "integrals"),
+            prev_deltas=_validate_cost_tuple(data.get("prev_deltas", default_zeros), "prev_deltas"),
+            episode_count=int(data.get("episode_count", 0)),
+            last_deltas=_validate_cost_tuple(data.get("last_deltas", default_zeros), "last_deltas"),
+        )
+
+
+class PIDLagrangianController:
+    CHANNEL_NAMES: tuple[str, ...] = ("ct", "shock", "sat", "speed")
+
+    def __init__(
+        self,
+        config: PIDLagrangianConfig = PIDLagrangianConfig(),
+        state: PIDLagrangianState | None = None,
+    ) -> None:
+        if not isinstance(config, PIDLagrangianConfig):
+            raise ValueError("config must be a PIDLagrangianConfig")
+        self.config = config
+        n_ch = 4 if config.d_speed is not None else 3
+        if state is None:
+            zeros = (0.0,) * n_ch
+            self.state = PIDLagrangianState(
+                lambdas=zeros,
+                integrals=zeros,
+                prev_deltas=zeros,
+                last_deltas=zeros,
+            )
+        else:
+            self.state = PIDLagrangianState(
+                lambdas=_resize_channel_tuple(state.lambdas, n_ch),
+                integrals=_resize_channel_tuple(state.integrals, n_ch),
+                prev_deltas=_resize_channel_tuple(state.prev_deltas, n_ch),
+                episode_count=state.episode_count,
+                last_deltas=_resize_channel_tuple(state.last_deltas, n_ch),
+            )
+
+    @property
+    def lambdas(self) -> tuple[float, ...]:
+        return self.state.lambdas
+
+    @property
+    def targets(self) -> tuple[float, ...]:
+        if self.config.d_speed is not None:
+            return (self.config.d_ct, self.config.d_shock, self.config.d_sat, self.config.d_speed)
+        return (self.config.d_ct, self.config.d_shock, self.config.d_sat)
+
+    def _resolve_episode_costs(
+        self,
+        mean_costs: Sequence[float] | float | None,
+        mean_shock: float | None,
+        mean_sat: float | None,
+        mean_speed: float | None,
+        mean_ct: float | None,
+    ) -> tuple[float, ...]:
+        n_ch = len(self.targets)
+        if mean_ct is not None:
+            if mean_costs is not None or mean_shock is None or mean_sat is None:
+                raise ValueError("Specify either mean_costs sequence or (mean_ct, mean_shock, mean_sat)")
+            raw: list[float] = [mean_ct, mean_shock, mean_sat]
+            if mean_speed is not None:
+                raw.append(mean_speed)
+            vals = _validate_cost_tuple(raw, "mean_costs")
+        elif mean_costs is not None and not isinstance(mean_costs, (str, bytes)) and hasattr(mean_costs, "__len__"):
+            if mean_shock is not None or mean_sat is not None:
+                raise ValueError("Cannot pass both a mean_costs sequence and mean_shock/mean_sat")
+            vals = _validate_cost_tuple(mean_costs, "mean_costs")
+            if mean_speed is not None:
+                if not is_finite_number(mean_speed):
+                    raise ValueError("mean_speed must be a finite number")
+                vals = (vals[0], vals[1], vals[2], float(mean_speed))
+        else:
+            if mean_costs is None or mean_shock is None or mean_sat is None:
+                raise ValueError("update_episode requires a 3/4-tuple or (mean_ct, mean_shock, mean_sat)")
+            raw = [mean_costs, mean_shock, mean_sat]
+            if mean_speed is not None:
+                raw.append(mean_speed)
+            vals = _validate_cost_tuple(raw, "mean_costs")
+
+        if len(vals) < n_ch:
+            return _resize_channel_tuple(vals, n_ch)
+        return vals[:n_ch]
+
+    def update_episode(
+        self,
+        mean_costs: Sequence[float] | float | None = None,
+        mean_shock: float | None = None,
+        mean_sat: float | None = None,
+        mean_speed: float | None = None,
+        *,
+        mean_ct: float | None = None,
+    ) -> dict[str, Any]:
+        costs = self._resolve_episode_costs(mean_costs, mean_shock, mean_sat, mean_speed, mean_ct)
+        n_ch = len(self.targets)
+        if not self.config.enabled:
+            zeros = (0.0,) * n_ch
+            self.state.lambdas = zeros
+            self.state.integrals = zeros
+            self.state.prev_deltas = zeros
+            self.state.last_deltas = zeros
+            return {
+                "enabled": False,
+                "lambdas": self.state.lambdas,
+                "deltas": self.state.last_deltas,
+                "integrals": self.state.integrals,
+                "mean_costs": costs,
+                "episode_count": int(self.state.episode_count),
+            }
+
+        cfg = self.config
+        targets = self.targets
+        new_lambdas: list[float] = []
+        new_integrals: list[float] = []
+        new_deltas: list[float] = []
+
+        for k in range(n_ch):
+            delta = costs[k] - targets[k]
+            prev_integ = self.state.integrals[k]
+            prev_delta = self.state.prev_deltas[k]
+            cand_integ = max(0.0, min(cfg.integral_max, prev_integ + delta))
+            lam_raw = cfg.kp * delta + cfg.ki * cand_integ + cfg.kd * (delta - prev_delta)
+
+            if lam_raw >= cfg.lambda_max and delta > 0.0:
+                integ = prev_integ
+            elif lam_raw <= 0.0 and delta < 0.0 and prev_integ <= 0.0:
+                integ = 0.0
+            else:
+                integ = cand_integ
+
+            lam = max(0.0, min(cfg.lambda_max, lam_raw))
+            new_lambdas.append(float(lam))
+            new_integrals.append(float(integ))
+            new_deltas.append(float(delta))
+
+        self.state.lambdas = tuple(new_lambdas)
+        self.state.integrals = tuple(new_integrals)
+        self.state.prev_deltas = tuple(new_deltas)
+        self.state.last_deltas = tuple(new_deltas)
+        self.state.episode_count += 1
+        return {
+            "enabled": True,
+            "lambdas": self.state.lambdas,
+            "deltas": self.state.last_deltas,
+            "integrals": self.state.integrals,
+            "mean_costs": costs,
+            "episode_count": int(self.state.episode_count),
+        }
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "config": asdict(self.config),
+            **self.state.to_dict(),
+        }
+
+    def save(self, path: str | Path) -> Path:
+        target = Path(path)
+        _atomic_write_text(target, json.dumps(self.to_dict(), indent=2))
+        return target
+
+    @classmethod
+    def load(
+        cls,
+        path: str | Path,
+        config: PIDLagrangianConfig | None = None,
+    ) -> PIDLagrangianController:
+        target = Path(path)
+        if not target.is_file():
+            raise FileNotFoundError(f"Lagrangian state file not found: {target}")
+        raw = json.loads(target.read_text(encoding="utf-8"))
+        if not isinstance(raw, Mapping):
+            raise ValueError("Malformed lagrangian state payload")
+        resolved_cfg = (
+            config
+            if config is not None
+            else (PIDLagrangianConfig(**raw["config"]) if isinstance(raw.get("config"), Mapping) else PIDLagrangianConfig())
+        )
+        return cls(resolved_cfg, PIDLagrangianState.from_dict(raw))
+
+
 __all__ = [
     "LOG_ALPHA_MAX",
     "LOG_ALPHA_MIN",
     "LOG_STD_MAX",
     "LOG_STD_MIN",
+    "PIDLagrangianConfig",
+    "PIDLagrangianController",
+    "PIDLagrangianState",
     "RecurrentActor",
     "RecurrentSAC",
     "RecurrentSACConfig",
@@ -1021,6 +1400,11 @@ __all__ = [
     "SequenceBatch",
     "SequenceReplayBuffer",
     "accepted_cmd_to_action",
+    "accepted_cmd_to_controls_action",
     "action_to_alpha",
+    "action_to_controls",
+    "action_to_yaw_residual",
     "alpha_to_action",
+    "controls_to_action",
+    "yaw_residual_to_action",
 ]

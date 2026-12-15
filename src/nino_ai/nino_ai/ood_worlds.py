@@ -440,6 +440,7 @@ def prepare_world_assets(
     *,
     base_worlds_dir: Path | None = None,
     base_xacro: Path | None = None,
+    friction_mu_min: float | None = None,
 ) -> GeneratedWorldAssets:
     if isinstance(world_key_or_spec, str):
         if world_key_or_spec not in ALL_WORLD_SPECS:
@@ -454,6 +455,7 @@ def prepare_world_assets(
                     out_dir,
                     base_worlds_dir=base_worlds_dir,
                     base_xacro=base_xacro,
+                    friction_mu_min=friction_mu_min,
                 )
                 return assets
             valid = ", ".join(ALL_WORLD_SPECS.keys())

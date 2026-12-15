@@ -377,12 +377,28 @@ class NumpyNinoAIActor:
         alpha = self.action_to_alpha(float(action[0]))
         return action, alpha, h_next.astype(np.float32)
 
+    def select_controls(
+        self,
+        policy_obs: np.ndarray,
+        prev_accepted_action: np.ndarray,
+        actor_hidden: np.ndarray | None = None,
+    ) -> tuple[np.ndarray, tuple[float, float], np.ndarray]:
+        action, alpha, h_next = self.select_action(policy_obs, prev_accepted_action, actor_hidden)
+        yaw_res = self.action_to_yaw_residual(float(action[1])) if action.size >= 2 else 0.0
+        return action, (alpha, yaw_res), h_next
+
     def action_to_alpha(self, action: float) -> float:
         if not is_finite_number(action):
             raise ValueError("action must be finite")
         clipped = max(-1.0, min(1.0, float(action)))
         span = self.envelope.max_alpha - self.envelope.min_alpha
         return float(self.envelope.min_alpha + 0.5 * (clipped + 1.0) * span)
+
+    def action_to_yaw_residual(self, action_val: float) -> float:
+        if not is_finite_number(action_val):
+            raise ValueError("action_val must be finite")
+        clipped = max(-1.0, min(1.0, float(action_val)))
+        return float(clipped * self.envelope.max_yaw_residual_rad_s)
 
 
 def _tensor_to_numpy(tensor: Any) -> np.ndarray:
@@ -477,7 +493,7 @@ def _verify_parity(
     tolerance: float,
 ) -> dict[str, Any]:
     import torch
-    from .learning import action_to_alpha
+    from .learning import action_to_alpha, action_to_controls
 
     if verify_samples < 1:
         raise ValueError("verify_samples must be >= 1")
@@ -492,6 +508,7 @@ def _verify_parity(
     max_latent_err = 0.0
     max_action_err = 0.0
     max_alpha_err = 0.0
+    max_yaw_res_err = 0.0
     numpy_time_s = 0.0
 
     torch_enc_h = temporal_encoder.reset_state(1, device=enc_ref.device, dtype=enc_ref.dtype)
@@ -524,20 +541,28 @@ def _verify_parity(
             prev_t = torch.as_tensor(prev_act, dtype=act_ref.dtype, device=act_ref.device).unsqueeze(0)
             torch_act, _, torch_act_h = actor.act(obs_t, prev_t, torch_act_h, deterministic=True)
             torch_act_np = torch_act.squeeze(0).detach().cpu().numpy().astype(np.float64)
-            torch_alpha = float(action_to_alpha(float(torch_act_np[0]), envelope))
 
-            t1 = perf_counter()
-            np_act, np_alpha, _ = np_actor.select_action(policy_obs, prev_act)
-            numpy_time_s += perf_counter() - t1
+            if actor.action_dim >= 2:
+                torch_alpha, torch_yaw_res = action_to_controls(torch_act_np, envelope)
+                t1 = perf_counter()
+                np_act, (np_alpha, np_yaw_res), _ = np_actor.select_controls(policy_obs, prev_act)
+                numpy_time_s += perf_counter() - t1
+                max_yaw_res_err = max(max_yaw_res_err, abs(float(torch_yaw_res) - float(np_yaw_res)))
+            else:
+                torch_alpha = float(action_to_alpha(float(torch_act_np[0]), envelope))
+                t1 = perf_counter()
+                np_act, np_alpha, _ = np_actor.select_action(policy_obs, prev_act)
+                numpy_time_s += perf_counter() - t1
 
             max_action_err = max(max_action_err, float(np.max(np.abs(torch_act_np - np_act.astype(np.float64)))))
             max_alpha_err = max(max_alpha_err, abs(torch_alpha - float(np_alpha)))
 
-    max_abs_error = max(max_latent_err, max_action_err, max_alpha_err)
+    max_abs_error = max(max_latent_err, max_action_err, max_alpha_err, max_yaw_res_err)
     if max_abs_error >= tolerance:
         raise RuntimeError(
             f"NumPy export parity check failed: max_abs_error={max_abs_error:.3e} >= {tolerance:.3e} "
-            f"(latent={max_latent_err:.3e}, action={max_action_err:.3e}, alpha={max_alpha_err:.3e})"
+            f"(latent={max_latent_err:.3e}, action={max_action_err:.3e}, "
+            f"alpha={max_alpha_err:.3e}, yaw_res={max_yaw_res_err:.3e})"
         )
 
     return {
@@ -545,6 +570,7 @@ def _verify_parity(
         "max_latent_error": max_latent_err,
         "max_action_error": max_action_err,
         "max_alpha_error": max_alpha_err,
+        "max_yaw_residual_error": max_yaw_res_err,
         "max_abs_error": max_abs_error,
         "avg_numpy_latency_ms": (numpy_time_s * 1000.0) / float(verify_samples),
     }

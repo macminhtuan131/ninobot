@@ -4,15 +4,17 @@ import argparse
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 import hashlib
+import inspect
 import json
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import sys
 from time import perf_counter
-from typing import Any, ClassVar, Mapping, Sequence
+from typing import Any, Callable, ClassVar, Mapping, Sequence
 
 import numpy as np
 import torch
@@ -26,6 +28,7 @@ from .contracts import (
     OperatingEnvelope,
     ReplayTransition,
     SensorSnapshot,
+    apply_yaw_residual,
     contract_identity,
     is_finite_number,
 )
@@ -34,9 +37,20 @@ from .export_npz import NumpyNinoAIActor, export_ninoai_actor_npz
 from .gazebo_env import NinoAIGazeboEnv
 from .governor import CandidateGenerator, GovernorConfig, PredictiveReferenceGovernor, ProjectionPreviewAdapter
 from .history import CausalHistoryBuffer, GRUTemporalEncoder
-from .learning import RecurrentSAC, accepted_cmd_to_action, action_to_alpha, alpha_to_action
+from .learning import (
+    PIDLagrangianController,
+    RecurrentSAC,
+    accepted_cmd_to_action,
+    accepted_cmd_to_controls_action,
+    action_to_alpha,
+    action_to_yaw_residual,
+    alpha_to_action,
+    controls_to_action,
+)
 from .ood_worlds import ID_WORLD_SPECS
 from .randomized_worlds import (
+    MIN_ADR_FRICTION_MU,
+    PLRLevelBuffer,
     parse_randomized_world_key,
     randomized_world_bucket,
     sample_randomized_layout,
@@ -47,6 +61,7 @@ from .world_model import (
     NinoWorldEnsemble,
     NominalClosedLoopDynamics,
     WorldModelTrajectory,
+    _default_trajectory_cost,
     evaluate_counterfactual_accuracy,
     evaluate_multistep_rollout,
     split_trajectories,
@@ -254,6 +269,10 @@ def save_trajectory_archive(
         arrays[f"{prefix}_terminated"] = np.asarray([1 if t.terminated else 0 for t in trs], dtype=np.uint8)
         arrays[f"{prefix}_truncated"] = np.asarray([1 if t.truncated else 0 for t in trs], dtype=np.uint8)
         arrays[f"{prefix}_requested_alpha"] = np.asarray([t.requested_alpha for t in trs], dtype=np.float32)
+        if any(t.requested_yaw_residual_rad_s != 0.0 for t in trs):
+            arrays[f"{prefix}_requested_yaw_residual_rad_s"] = np.asarray(
+                [t.requested_yaw_residual_rad_s for t in trs], dtype=np.float32
+            )
         arrays[f"{prefix}_governor_intervened"] = np.asarray(
             [1 if t.governor_intervened else 0 for t in trs], dtype=np.uint8
         )
@@ -302,6 +321,24 @@ def save_trajectory_archive(
             arrays[f"{prefix}_next_priv_obs"] = np.stack(
                 [t.next_privileged_obs for t in trs if t.next_privileged_obs is not None], axis=0
             ).astype(np.float32)
+        has_costs = any(t.costs != (0.0, 0.0, 0.0) for t in trs)
+        if has_costs:
+            cost_dim = max(len(t.costs) for t in trs)
+            if cost_dim == 3:
+                arrays[f"{prefix}_costs"] = np.asarray([t.costs for t in trs], dtype=np.float32)
+            else:
+                arrays[f"{prefix}_costs"] = np.asarray(
+                    [
+                        (
+                            float(t.costs[0]),
+                            float(t.costs[1]),
+                            float(t.costs[2]),
+                            float(t.costs[3]) if len(t.costs) >= 4 else 0.0,
+                        )
+                        for t in trs
+                    ],
+                    dtype=np.float32,
+                )
 
         ep_metas.append(
             {
@@ -315,6 +352,7 @@ def save_trajectory_archive(
                 "has_act": bool(has_act),
                 "has_proj": bool(has_proj),
                 "has_priv": bool(has_priv),
+                "has_costs": bool(has_costs),
                 "metrics": _json_clean(dict(ep.metrics)),
             }
         )
@@ -353,6 +391,7 @@ def load_trajectory_archive(npz_path: str | Path) -> list[TrajectoryArchiveEpiso
             terminated = arc[f"{p}_terminated"]
             truncated = arc[f"{p}_truncated"]
             req_alpha = arc[f"{p}_requested_alpha"]
+            req_yaw_res = arc[f"{p}_requested_yaw_residual_rad_s"] if f"{p}_requested_yaw_residual_rad_s" in arc else None
             gov_int = arc[f"{p}_governor_intervened"]
             stamps = arc[f"{p}_stamp_s"]
             obs = arc[f"{p}_obs"] if f"{p}_obs" in arc else None
@@ -362,6 +401,7 @@ def load_trajectory_archive(npz_path: str | Path) -> list[TrajectoryArchiveEpiso
             proj = arc[f"{p}_proj_state"] if f"{p}_proj_state" in arc else None
             priv_obs = arc[f"{p}_priv_obs"] if f"{p}_priv_obs" in arc else None
             next_priv_obs = arc[f"{p}_next_priv_obs"] if f"{p}_next_priv_obs" in arc else None
+            costs_arr = arc[f"{p}_costs"] if f"{p}_costs" in arc else None
 
             trs: list[ReplayTransition] = []
             for t in range(int(feats.shape[0])):
@@ -399,6 +439,12 @@ def load_trajectory_archive(npz_path: str | Path) -> list[TrajectoryArchiveEpiso
                         truncated=trunc_b,
                         privileged_obs=priv_obs[t] if priv_obs is not None else None,
                         next_privileged_obs=next_priv_obs[t] if next_priv_obs is not None else None,
+                        requested_yaw_residual_rad_s=float(req_yaw_res[t]) if req_yaw_res is not None else 0.0,
+                        costs=(
+                            tuple(float(costs_arr[t, k]) for k in range(int(costs_arr.shape[1])))
+                            if costs_arr is not None
+                            else (0.0, 0.0, 0.0)
+                        ),
                     )
                 )
             episodes.append(
@@ -454,6 +500,62 @@ def _make_alpha_schedule(schedule_kind: str, seed: int, *, min_alpha: float = 0.
 
         return _sched
     raise ValueError(f"Unknown collection schedule_kind: {schedule_kind!r}")
+
+
+def _make_yaw_residual_schedule(
+    schedule_kind: str,
+    seed: int,
+    *,
+    max_yaw_residual_rad_s: float,
+    allow_b0: bool = False,
+) -> Callable[[int, SensorSnapshot], float] | None:
+    if max_yaw_residual_rad_s <= 0.0:
+        return None
+    if (not allow_b0) and schedule_kind in ("B0", "alpha_100"):
+        return None
+    rng = np.random.default_rng(int(seed) + 4099)
+    phase = float(rng.uniform(0.0, 2.0 * math.pi))
+    period_steps = 36.0 if schedule_kind == "random_walk" else 44.0
+    amp = (0.50 if schedule_kind == "random_walk" else 0.35) * float(max_yaw_residual_rad_s)
+
+    def _sched(step: int, _snap: SensorSnapshot) -> float:
+        return float(amp * math.sin(2.0 * math.pi * float(step) / period_steps + phase))
+
+    return _sched
+
+
+def _should_excite_yaw_residual(
+    split: str,
+    schedule_kind: str,
+    ep_id: str,
+    *,
+    train_index: int | None = None,
+) -> bool:
+    if split != "train":
+        return False
+    if schedule_kind == "B1":
+        return False
+    if schedule_kind == "random_walk":
+        return True
+    m = re.match(r"^collect_tr_(\d+)", str(ep_id))
+    if m is not None:
+        idx = int(m.group(1))
+    elif train_index is not None:
+        idx = int(train_index)
+    else:
+        idx = 0
+    cycle = idx // len(RANDOMIZED_COLLECT_SCHEDULES)
+    return (cycle % 2) == 1
+
+
+def _accepts_kwarg(fn: Any, kwarg: str) -> bool:
+    try:
+        sig = inspect.signature(fn)
+    except (TypeError, ValueError):
+        return False
+    if kwarg in sig.parameters:
+        return True
+    return any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values())
 
 
 def build_randomized_collect_plan(
@@ -578,6 +680,7 @@ class AdaptiveCurriculumState:
     )
     FAMILIES: ClassVar[tuple[str, ...]] = ("mixed", "cables", "ramp", "pothole")
     WINDOW_PER_FAMILY: ClassVar[int] = 3
+    FRICTION_EXPANSION_SCHEDULE: ClassVar[tuple[float, ...]] = (0.78, 0.65, 0.55, 0.45)
 
     seed: int = 42
     tier_index: int = 0
@@ -587,6 +690,14 @@ class AdaptiveCurriculumState:
         default_factory=lambda: {"mixed": [], "cables": [], "ramp": [], "pothole": []}
     )
     tier_history: list[dict[str, Any]] = field(default_factory=list)
+    mastery_gating: bool = False
+    plr_replay_prob: float = 0.0
+    hard_friction_min_mu: float = 0.78
+    sat_cap_pct: float = 25.0
+    demote_require_all_families: bool = False
+    plr_buffer: PLRLevelBuffer | None = None
+    plr_draw_counter: int = 0
+    last_choice_source: str = "adr_fresh"
 
     def __post_init__(self) -> None:
         if type(self.seed) is not int:
@@ -597,6 +708,31 @@ class AdaptiveCurriculumState:
             raise ValueError("episode_counter must be an integer >= 0")
         if type(self.episodes_in_tier) is not int or self.episodes_in_tier < 0:
             raise ValueError("episodes_in_tier must be an integer >= 0")
+        if type(self.mastery_gating) is not bool:
+            raise ValueError("mastery_gating must be a boolean")
+        if isinstance(self.plr_replay_prob, bool) or not is_finite_number(self.plr_replay_prob):
+            raise ValueError("plr_replay_prob must be finite")
+        self.plr_replay_prob = float(self.plr_replay_prob)
+        if not (0.0 <= self.plr_replay_prob <= 1.0):
+            raise ValueError("plr_replay_prob must lie in [0.0, 1.0]")
+        if isinstance(self.hard_friction_min_mu, bool) or not is_finite_number(self.hard_friction_min_mu):
+            raise ValueError("hard_friction_min_mu must be finite")
+        self.hard_friction_min_mu = float(self.hard_friction_min_mu)
+        if not (MIN_ADR_FRICTION_MU - 1e-6 <= self.hard_friction_min_mu <= 1.05 + 1e-6):
+            raise ValueError(f"hard_friction_min_mu must lie in [{MIN_ADR_FRICTION_MU}, 1.05]")
+        if isinstance(self.sat_cap_pct, bool) or not is_finite_number(self.sat_cap_pct):
+            raise ValueError("sat_cap_pct must be finite")
+        self.sat_cap_pct = float(self.sat_cap_pct)
+        if not (0.0 < self.sat_cap_pct <= 100.0):
+            raise ValueError("sat_cap_pct must lie in (0.0, 100.0]")
+        if type(self.demote_require_all_families) is not bool:
+            raise ValueError("demote_require_all_families must be a boolean")
+        if type(self.plr_draw_counter) is not int or self.plr_draw_counter < 0:
+            raise ValueError("plr_draw_counter must be an integer >= 0")
+        if self.last_choice_source not in ("adr_fresh", "plr"):
+            raise ValueError("last_choice_source must be 'adr_fresh' or 'plr'")
+        if self.plr_replay_prob > 0.0 and self.plr_buffer is None:
+            self.plr_buffer = PLRLevelBuffer()
         normalized: dict[str, list[bool]] = {}
         for fam in self.FAMILIES:
             vals = self.family_outcomes.get(fam, [])
@@ -624,16 +760,62 @@ class AdaptiveCurriculumState:
         return "cables"
 
     def next_world_key(self) -> str:
+        if self.plr_replay_prob > 0.0:
+            step_rng = np.random.default_rng(
+                np.random.SeedSequence(
+                    [abs(int(self.seed)), int(self.episode_counter), int(self.plr_draw_counter), 7919]
+                )
+            )
+            self.plr_draw_counter += 1
+            if (
+                self.plr_buffer is not None
+                and self.plr_buffer.active_count > 0
+                and float(step_rng.random()) < self.plr_replay_prob
+            ):
+                wk = self.plr_buffer.sample_world_key(step_rng)
+                if wk is not None:
+                    self.last_choice_source = "plr"
+                    return wk
+        self.last_choice_source = "adr_fresh"
         family = self.FAMILY_CYCLE[self.episode_counter % len(self.FAMILY_CYCLE)]
         tier = self.TIERS[self.tier_index]
         seed_base = 3000 + (abs(int(self.seed)) % 1000)
         return f"rand_{family}_{tier}_s{seed_base + self.episode_counter}"
 
-    def record_outcome(self, world_key: str, mission_pass: bool) -> dict[str, Any]:
+    def record_outcome(
+        self,
+        world_key: str,
+        mission_pass: bool,
+        *,
+        ct_max_cm: float | None = None,
+        avg_speed_m_s: float | None = None,
+        sat_pct: float | None = None,
+        regret_score: float | None = None,
+    ) -> dict[str, Any]:
+        if self.mastery_gating:
+            eff_pass = (
+                bool(mission_pass)
+                and (ct_max_cm is None or (is_finite_number(ct_max_cm) and float(ct_max_cm) <= 15.0))
+                and (avg_speed_m_s is None or (is_finite_number(avg_speed_m_s) and float(avg_speed_m_s) >= 0.55))
+                and (sat_pct is None or not is_finite_number(sat_pct) or float(sat_pct) <= float(self.sat_cap_pct))
+            )
+        else:
+            eff_pass = bool(mission_pass)
+
+        if self.plr_replay_prob > 0.0:
+            if self.plr_buffer is None:
+                self.plr_buffer = PLRLevelBuffer()
+            regret_val = (
+                max(0.0, float(regret_score))
+                if regret_score is not None and is_finite_number(regret_score)
+                else (0.0 if eff_pass else 1.0)
+            )
+            self.plr_buffer.record(world_key, self.episode_counter, regret_val)
+
         family = self._resolve_family(world_key)
         self.episode_counter += 1
         self.episodes_in_tier += 1
-        self.family_outcomes[family] = (self.family_outcomes[family] + [bool(mission_pass)])[
+        self.family_outcomes[family] = (self.family_outcomes[family] + [eff_pass])[
             -self.WINDOW_PER_FAMILY :
         ]
 
@@ -649,12 +831,13 @@ class AdaptiveCurriculumState:
         prev_tier = self.TIERS[self.tier_index]
         action = "hold"
         all_families_ready = all(len(self.family_outcomes[fam]) >= 2 for fam in self.FAMILIES)
+        overall_thresh = 0.85 if self.mastery_gating else 0.80
 
         if (
             self.tier_index < len(self.TIERS) - 1
             and self.episodes_in_tier >= 8
             and all_families_ready
-            and overall_pass >= 0.80
+            and overall_pass >= overall_thresh
             and worst_group_pass >= 0.67
         ):
             self.tier_index += 1
@@ -672,15 +855,30 @@ class AdaptiveCurriculumState:
             )
             self.episodes_in_tier = 0
             self.family_outcomes = {fam: [] for fam in self.FAMILIES}
-        elif self.tier_index > 0 and self.episodes_in_tier >= 8 and worst_group_pass < 0.50:
-            self.tier_index -= 1
-            action = "demote"
+        elif (
+            self.mastery_gating
+            and prev_tier == "hard"
+            and self.episodes_in_tier >= 8
+            and all_families_ready
+            and overall_pass >= overall_thresh
+            and worst_group_pass >= 0.67
+            and self.hard_friction_min_mu > MIN_ADR_FRICTION_MU + 1e-6
+        ):
+            prev_mu = float(self.hard_friction_min_mu)
+            next_mu = max(
+                MIN_ADR_FRICTION_MU,
+                next((m for m in self.FRICTION_EXPANSION_SCHEDULE if m < prev_mu - 1e-6), MIN_ADR_FRICTION_MU),
+            )
+            self.hard_friction_min_mu = next_mu
+            action = "expand_friction"
             self.tier_history.append(
                 {
                     "episode_counter": int(self.episode_counter),
                     "action": action,
                     "from_tier": prev_tier,
-                    "to_tier": self.TIERS[self.tier_index],
+                    "to_tier": prev_tier,
+                    "from_mu": prev_mu,
+                    "to_mu": next_mu,
                     "episodes_in_tier": int(self.episodes_in_tier),
                     "overall_pass": float(overall_pass),
                     "worst_group_pass": float(worst_group_pass),
@@ -688,6 +886,48 @@ class AdaptiveCurriculumState:
             )
             self.episodes_in_tier = 0
             self.family_outcomes = {fam: [] for fam in self.FAMILIES}
+        elif (
+            self.episodes_in_tier >= 8
+            and worst_group_pass < 0.50
+            and (not self.demote_require_all_families or all_families_ready)
+        ):
+            if prev_tier == "hard" and self.hard_friction_min_mu < 0.78 - 1e-6:
+                prev_mu = float(self.hard_friction_min_mu)
+                rev_sched = tuple(reversed(self.FRICTION_EXPANSION_SCHEDULE))
+                next_mu = min(0.78, next((m for m in rev_sched if m > prev_mu + 1e-6), 0.78))
+                self.hard_friction_min_mu = next_mu
+                action = "tighten_friction"
+                self.tier_history.append(
+                    {
+                        "episode_counter": int(self.episode_counter),
+                        "action": action,
+                        "from_tier": prev_tier,
+                        "to_tier": prev_tier,
+                        "from_mu": prev_mu,
+                        "to_mu": next_mu,
+                        "episodes_in_tier": int(self.episodes_in_tier),
+                        "overall_pass": float(overall_pass),
+                        "worst_group_pass": float(worst_group_pass),
+                    }
+                )
+                self.episodes_in_tier = 0
+                self.family_outcomes = {fam: [] for fam in self.FAMILIES}
+            elif self.tier_index > 0:
+                self.tier_index -= 1
+                action = "demote"
+                self.tier_history.append(
+                    {
+                        "episode_counter": int(self.episode_counter),
+                        "action": action,
+                        "from_tier": prev_tier,
+                        "to_tier": self.TIERS[self.tier_index],
+                        "episodes_in_tier": int(self.episodes_in_tier),
+                        "overall_pass": float(overall_pass),
+                        "worst_group_pass": float(worst_group_pass),
+                    }
+                )
+                self.episodes_in_tier = 0
+                self.family_outcomes = {fam: [] for fam in self.FAMILIES}
 
         return {
             "action": action,
@@ -698,10 +938,13 @@ class AdaptiveCurriculumState:
             "overall_pass": float(overall_pass),
             "worst_group_pass": float(worst_group_pass),
             "family_pass_rates": {k: float(v) for k, v in family_rates.items()},
+            "hard_friction_min_mu": float(self.hard_friction_min_mu),
+            "eff_pass": bool(eff_pass),
+            "choice_source": self.last_choice_source,
         }
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "seed": int(self.seed),
             "tier_index": int(self.tier_index),
             "tier": self.tier,
@@ -709,12 +952,26 @@ class AdaptiveCurriculumState:
             "episodes_in_tier": int(self.episodes_in_tier),
             "family_outcomes": {fam: list(self.family_outcomes[fam]) for fam in self.FAMILIES},
             "tier_history": [dict(item) for item in self.tier_history],
+            "mastery_gating": bool(self.mastery_gating),
+            "plr_replay_prob": float(self.plr_replay_prob),
+            "hard_friction_min_mu": float(self.hard_friction_min_mu),
+            "sat_cap_pct": float(self.sat_cap_pct),
+            "demote_require_all_families": bool(self.demote_require_all_families),
+            "plr_draw_counter": int(self.plr_draw_counter),
+            "last_choice_source": self.last_choice_source,
         }
+        if self.plr_buffer is not None:
+            payload["plr_buffer"] = self.plr_buffer.to_dict()
+        return payload
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> AdaptiveCurriculumState:
         if not isinstance(data, Mapping):
             raise ValueError("AdaptiveCurriculumState payload must be a mapping")
+        raw_plr = data.get("plr_buffer")
+        plr_buf = PLRLevelBuffer.from_dict(dict(raw_plr)) if isinstance(raw_plr, Mapping) else None
+        raw_sat = data.get("sat_cap_pct", 25.0)
+        sat_cap_val: Any = 25.0 if raw_sat is None else (raw_sat if isinstance(raw_sat, bool) else float(raw_sat))
         return cls(
             seed=int(data.get("seed", 42)),
             tier_index=int(data.get("tier_index", 0)),
@@ -725,6 +982,14 @@ class AdaptiveCurriculumState:
                 for fam in cls.FAMILIES
             },
             tier_history=list(data.get("tier_history", [])),
+            mastery_gating=bool(data.get("mastery_gating", False)),
+            plr_replay_prob=float(data.get("plr_replay_prob", 0.0)),
+            hard_friction_min_mu=float(data.get("hard_friction_min_mu", 0.78)),
+            sat_cap_pct=sat_cap_val,
+            demote_require_all_families=bool(data.get("demote_require_all_families", False)),
+            plr_buffer=plr_buf,
+            plr_draw_counter=int(data.get("plr_draw_counter", 0)),
+            last_choice_source=str(data.get("last_choice_source", "adr_fresh")),
         )
 
     def save(self, path: str | Path) -> Path:
@@ -796,8 +1061,14 @@ def stage_collect(
     owned_env = env is None
     gz_env = env if env is not None else NinoAIGazeboEnv.from_experiment_config(cfg, assets_root=collect_dir / "gz_assets")
     episodes = list(existing)
+    train_counter = 0
     try:
         for ep_id, world_key, split, sched, ep_seed in plan:
+            if split == "train":
+                current_train_idx: int | None = train_counter
+                train_counter += 1
+            else:
+                current_train_idx = None
             if ep_id in done_ids:
                 continue
             dummy_enc = GRUTemporalEncoder(
@@ -813,12 +1084,28 @@ def stage_collect(
                     temporal_encoder=dummy_enc,
                 )
             else:
+                excite_yaw = (
+                    cfg.sac.action_dim == 2
+                    and _should_excite_yaw_residual(split, sched, ep_id, train_index=current_train_idx)
+                )
+                yaw_sched = (
+                    _make_yaw_residual_schedule(
+                        sched,
+                        ep_seed,
+                        max_yaw_residual_rad_s=cfg.envelope.max_yaw_residual_rad_s,
+                        allow_b0=True,
+                    )
+                    if excite_yaw
+                    else None
+                )
                 runtime = NinoAIRuntime(
                     envelope=cfg.envelope,
                     mode=ControllerMode.CLASSICAL,
                     history_buffer=CausalHistoryBuffer(cfg.envelope, medium_len=cfg.training.history_len),
                     temporal_encoder=dummy_enc,
                     alpha_schedule=_make_alpha_schedule(sched, ep_seed, min_alpha=cfg.envelope.min_alpha),
+                    yaw_residual_schedule=yaw_sched,
+                    action_dim=cfg.sac.action_dim,
                 )
             trs, metrics = gz_env.collect_episode(
                 runtime,
@@ -1093,6 +1380,60 @@ def load_world_model_bundle(
     return encoder, world_model, dynamics, envelope, dict(payload.get("metrics", {}))
 
 
+def _evaluate_mc_counterfactual_ranking_accuracy(
+    ensemble: NinoWorldEnsemble,
+    paired_rollouts: Sequence[CounterfactualPair],
+    *,
+    num_mc_samples: int = 32,
+    seed: int = 0,
+) -> float:
+    if not paired_rollouts:
+        return 0.0
+    correct_sign = 0
+    nonzero_gt = 0
+    for i, pair in enumerate(paired_rollouts):
+        pair_seed = seed + i
+        pred_a = ensemble.rollout(
+            pair.latent_z,
+            pair.init_state,
+            pair.cmd_seq_a,
+            num_mc_samples=num_mc_samples,
+            seed=pair_seed,
+        )
+        pred_b = ensemble.rollout(
+            pair.latent_z,
+            pair.init_state,
+            pair.cmd_seq_b,
+            num_mc_samples=num_mc_samples,
+            seed=pair_seed,
+        )
+        mc_cost_a = float(
+            np.mean(
+                [
+                    _default_trajectory_cost(pred_a.mc_trajectories[m], pred_a.mc_stall_probs[m])
+                    for m in range(pred_a.mc_trajectories.shape[0])
+                ]
+            )
+        )
+        mc_cost_b = float(
+            np.mean(
+                [
+                    _default_trajectory_cost(pred_b.mc_trajectories[m], pred_b.mc_stall_probs[m])
+                    for m in range(pred_b.mc_trajectories.shape[0])
+                ]
+            )
+        )
+        p_diff = mc_cost_a - mc_cost_b
+        g_diff = _default_trajectory_cost(pair.gt_states_a, pair.gt_stalled_a) - _default_trajectory_cost(
+            pair.gt_states_b, pair.gt_stalled_b
+        )
+        if abs(g_diff) > 1e-12:
+            nonzero_gt += 1
+            if (p_diff > 0.0 and g_diff > 0.0) or (p_diff < 0.0 and g_diff < 0.0):
+                correct_sign += 1
+    return float(correct_sign / nonzero_gt) if nonzero_gt > 0 else 0.0
+
+
 def stage_world_model(
     cfg: NinoAIExperimentConfig,
     out_dir: Path,
@@ -1131,7 +1472,13 @@ def stage_world_model(
     assert {e.episode_id for e in train_eps}.isdisjoint({e.episode_id for e in val_eps}) or len(episodes) == 1
 
     dev = torch.device(device)
-    dynamics = NominalClosedLoopDynamics(tau_v=0.16, tau_w=0.15, dt_s=cfg.envelope.control_dt_s).to(dev)
+    disturbance_decay = float(0.65 ** (cfg.envelope.control_dt_s / 0.10))
+    dynamics = NominalClosedLoopDynamics(
+        tau_v=0.16,
+        tau_w=0.15,
+        dt_s=cfg.envelope.control_dt_s,
+        disturbance_decay=disturbance_decay,
+    ).to(dev)
     encoder = GRUTemporalEncoder(
         feature_dim=FEATURE_DIM,
         hidden_dim=cfg.training.encoder_hidden_dim,
@@ -1167,8 +1514,15 @@ def stage_world_model(
     pairs = _build_val_counterfactual_pairs(val_eps, val_trajs, horizon=5, dt_s=cfg.envelope.control_dt_s)
     if pairs:
         cf_metrics = evaluate_counterfactual_accuracy(world_model, pairs, num_mc_samples=32, seed=seed)
+        cf_mc_ranking_acc = _evaluate_mc_counterfactual_ranking_accuracy(
+            world_model,
+            pairs,
+            num_mc_samples=32,
+            seed=seed,
+        )
     else:
         cf_metrics = {"spearman_correlation": 0.0, "pairwise_ranking_accuracy": 0.0, "num_pairs": 0.0}
+        cf_mc_ranking_acc = 0.0
 
     metrics = {
         **fit_metrics,
@@ -1178,6 +1532,7 @@ def stage_world_model(
         "val_multistep_coverage_90_h5": val_eval["multistep_coverage_90"],
         "counterfactual_spearman": cf_metrics["spearman_correlation"],
         "counterfactual_ranking_accuracy": cf_metrics["pairwise_ranking_accuracy"],
+        "counterfactual_mc_ranking_accuracy": cf_mc_ranking_acc,
         "counterfactual_num_pairs": cf_metrics["num_pairs"],
         "num_train_episodes": len(train_trajs),
         "num_val_episodes": len(val_trajs),
@@ -1207,6 +1562,7 @@ def _reencode_episode_for_sac(
     world_model: NinoWorldEnsemble | None,
     envelope: OperatingEnvelope,
     mode: ControllerMode,
+    action_dim: int = 1,
 ) -> list[ReplayTransition]:
     ref = next(encoder.parameters())
     encoder.eval()
@@ -1278,8 +1634,11 @@ def _reencode_episode_for_sac(
     rebuilt: list[ReplayTransition] = []
     for idx, tr in enumerate(ep.transitions):
         nxt_obs = obs_list[idx + 1] if idx + 1 < len(obs_list) else obs_list[idx]
-        req_act = np.array([alpha_to_action(tr.requested_alpha, envelope)], dtype=np.float32)
-        acc_act = np.array([accepted_cmd_to_action(tr.accepted_cmd[0], tr.nominal_cmd[0], envelope)], dtype=np.float32)
+        req_yaw_res = float(tr.requested_yaw_residual_rad_s)
+        if req_yaw_res == 0.0 and tr.requested_action is not None and len(tr.requested_action) >= 2:
+            req_yaw_res = action_to_yaw_residual(float(tr.requested_action[1]), envelope)
+        req_act = controls_to_action(tr.requested_alpha, req_yaw_res, envelope, action_dim=action_dim)
+        acc_act = accepted_cmd_to_controls_action(tr.accepted_cmd, tr.nominal_cmd, envelope, action_dim=action_dim)
         if tr.next_privileged_obs is not None:
             nxt_priv = tr.next_privileged_obs
         elif idx + 1 < len(ep.transitions) and ep.transitions[idx + 1].privileged_obs is not None:
@@ -1295,6 +1654,7 @@ def _reencode_episode_for_sac(
                 accepted_action=acc_act,
                 privileged_obs=tr.privileged_obs,
                 next_privileged_obs=nxt_priv,
+                requested_yaw_residual_rad_s=req_yaw_res,
             )
         )
     return rebuilt
@@ -1310,11 +1670,19 @@ def _generate_dyna_rollout_episodes(
     count: int = 8,
     horizon: int = 5,
     seed: int = 42,
+    action_dim: int = 1,
 ) -> list[list[ReplayTransition]]:
     rng = np.random.default_rng(int(seed))
     usable = [ep for ep in seed_episodes if len(ep.transitions) >= 2]
     if not usable:
         return []
+
+    alpha_grid = np.linspace(envelope.min_alpha, envelope.max_alpha, 4)
+    yaw_res_grid = (
+        np.linspace(-envelope.max_yaw_residual_rad_s, envelope.max_yaw_residual_rad_s, 5)
+        if (action_dim == 2 and envelope.max_yaw_residual_rad_s > 0.0)
+        else np.array([0.0], dtype=np.float64)
+    )
 
     dyna_eps: list[list[ReplayTransition]] = []
     for d_idx in range(count):
@@ -1325,6 +1693,7 @@ def _generate_dyna_rollout_episodes(
             world_model=world_model,
             envelope=envelope,
             mode=mode,
+            action_dim=action_dim,
         )
         t0 = int(rng.integers(0, len(rebuilt)))
         anchor = rebuilt[t0]
@@ -1333,8 +1702,8 @@ def _generate_dyna_rollout_episodes(
         z_t = encoded.latent_z[t0]
         cur_state = anchor.pred_state.copy()
         cur_obs = anchor.obs.copy() if anchor.obs is not None else np.zeros(1, dtype=np.float32)
-        alpha_grid = np.linspace(envelope.min_alpha, envelope.max_alpha, 4)
         alpha_val = float(rng.choice(alpha_grid))
+        yaw_res_val = float(rng.choice(yaw_res_grid)) if action_dim == 2 else 0.0
         nom_cmd = anchor.nominal_cmd
         ep_id = f"dyna_{d_idx:04d}"
         trs: list[ReplayTransition] = []
@@ -1342,7 +1711,10 @@ def _generate_dyna_rollout_episodes(
         for h_step in range(horizon):
             if d_idx % 2 == 1:
                 alpha_val = float(rng.choice(alpha_grid))
-            cmd = (float(nom_cmd[0]) * alpha_val, float(nom_cmd[1]))
+                if action_dim == 2:
+                    yaw_res_val = float(rng.choice(yaw_res_grid))
+            scaled_nom = (float(nom_cmd[0]) * alpha_val, float(nom_cmd[1]))
+            cmd = apply_yaw_residual(scaled_nom, yaw_res_val, envelope) if action_dim == 2 else scaled_nom
             pred = world_model.rollout(z_t, cur_state, [cmd], num_mc_samples=16, seed=seed + d_idx * 13 + h_step)
             nxt_state = pred.mean_seq[0]
             stall_b = bool(pred.stall_prob_seq[0] > 0.5)
@@ -1350,8 +1722,8 @@ def _generate_dyna_rollout_episodes(
             v_err = (float(nxt_state[0]) - float(nom_cmd[0])) / 0.12
             az_pen = (float(nxt_state[5]) / 2.0) ** 2
             rew = float(0.4 * nxt_state[0] * envelope.control_dt_s - 0.30 * az_pen * envelope.control_dt_s - 0.15 * v_err * v_err * envelope.control_dt_s)
-            req_act = np.array([alpha_to_action(alpha_val, envelope)], dtype=np.float32)
-            acc_act = np.array([accepted_cmd_to_action(cmd[0], nom_cmd[0], envelope)], dtype=np.float32)
+            req_act = controls_to_action(alpha_val, yaw_res_val, envelope, action_dim=action_dim)
+            acc_act = accepted_cmd_to_controls_action(cmd, nom_cmd, envelope, action_dim=action_dim)
             nxt_obs = cur_obs.copy()
             if nxt_obs.shape[0] >= encoder.latent_dim + 1:
                 nxt_obs[encoder.latent_dim] = np.clip(float(nxt_state[0]) / 0.40, -5.0, 5.0)
@@ -1378,6 +1750,7 @@ def _generate_dyna_rollout_episodes(
                     truncated=(h_step == horizon - 1),
                     privileged_obs=anchor.privileged_obs,
                     next_privileged_obs=anchor.privileged_obs,
+                    requested_yaw_residual_rad_s=yaw_res_val,
                 )
             )
             cur_state = nxt_state
@@ -1449,11 +1822,25 @@ def stage_train_rl(
     upd_per_ep = cfg.training.updates_per_episode if updates_per_episode is None else int(updates_per_episode)
 
     bundle_p = Path(wm_bundle_path) if wm_bundle_path is not None else (out_dir / "world_model" / "world_model_bundle.pt")
+    rl_bundle_p = rl_dir / "world_model_bundle.pt"
+    latest_dir = rl_dir / "latest_checkpoint"
+    resume_target = Path(resume_dir) if resume_dir is not None else (latest_dir if (latest_dir / "model.pt").is_file() else None)
+    if resume_target is not None and rl_bundle_p.is_file():
+        load_bundle_p = rl_bundle_p
+    else:
+        load_bundle_p = bundle_p
     encoder, world_model, _, _, wm_bundle_metrics = load_world_model_bundle(
-        bundle_p,
+        load_bundle_p,
         expected_contract_sha256=cfg.contract["sha256"],
         device=dev,
     )
+    active_bundle_p = (
+        bundle_p
+        if bundle_p.resolve().is_relative_to(out_dir.resolve())
+        else rl_bundle_p
+    )
+    if active_bundle_p == rl_bundle_p and not rl_bundle_p.is_file():
+        active_bundle_p = load_bundle_p
 
     sac_cfg = replace(cfg.sac, device=str(dev))
     sac = RecurrentSAC(
@@ -1465,8 +1852,6 @@ def stage_train_rl(
 
     real_episodes: list[TrajectoryArchiveEpisode] = []
     ep_bucket_map: dict[str, str] = {}
-    latest_dir = rl_dir / "latest_checkpoint"
-    resume_target = Path(resume_dir) if resume_dir is not None else (latest_dir if (latest_dir / "model.pt").is_file() else None)
     if resume_target is not None:
         model_pt, ckpt_folder = _resolve_rl_resume_model(resume_target)
         sac = RecurrentSAC.load_checkpoint(
@@ -1495,6 +1880,7 @@ def stage_train_rl(
                 world_model=world_model,
                 envelope=cfg.envelope,
                 mode=mode,
+                action_dim=cfg.sac.action_dim,
             )
             if rebuilt:
                 sac.replay_buffer.add_episode(rebuilt)
@@ -1508,6 +1894,7 @@ def stage_train_rl(
             count=min(16, max(4, len(train_collected))),
             horizon=5,
             seed=resolved_seed,
+            action_dim=cfg.sac.action_dim,
         )
         for d_trs in dyna_eps:
             sac.replay_buffer.add_episode(d_trs)
@@ -1525,7 +1912,16 @@ def stage_train_rl(
         elif resume_dir is not None and (Path(resume_dir).parent / "curriculum_state.json").is_file():
             adr_state = AdaptiveCurriculumState.load(Path(resume_dir).parent / "curriculum_state.json")
         else:
-            adr_state = AdaptiveCurriculumState(seed=resolved_seed)
+            adr_state = AdaptiveCurriculumState(
+                seed=resolved_seed,
+                mastery_gating=cfg.training.adr_mastery_gating,
+                plr_replay_prob=cfg.training.plr_replay_prob,
+                sat_cap_pct=float(cfg.training.feasibility_sat_cap_pct),
+                demote_require_all_families=bool(cfg.training.adr_demote_require_all_families),
+            )
+        # Apply active config feasibility/hysteresis even when resuming from legacy curriculum_state.json.
+        adr_state.sat_cap_pct = float(cfg.training.feasibility_sat_cap_pct)
+        adr_state.demote_require_all_families = bool(cfg.training.adr_demote_require_all_families)
         rl_schedule: list[str] = []
         tracker_worlds: Sequence[str] = ("rand_cables", "rand_ramp", "rand_pothole", "rand_mixed")
     elif curriculum == "randomized":
@@ -1535,11 +1931,27 @@ def stage_train_rl(
         rl_schedule = [cfg.gazebo.worlds[ep % len(cfg.gazebo.worlds)] for ep in range(ep_target)]
         tracker_worlds = cfg.gazebo.worlds
 
+    lag_state_path = rl_dir / "lagrangian_state.json"
+    if lag_state_path.is_file():
+        lag_ctrl = PIDLagrangianController.load(lag_state_path, config=cfg.lagrangian)
+    elif resume_dir is not None and (Path(resume_dir) / "lagrangian_state.json").is_file():
+        lag_ctrl = PIDLagrangianController.load(Path(resume_dir) / "lagrangian_state.json", config=cfg.lagrangian)
+    elif resume_dir is not None and (Path(resume_dir).parent / "lagrangian_state.json").is_file():
+        lag_ctrl = PIDLagrangianController.load(
+            Path(resume_dir).parent / "lagrangian_state.json",
+            config=cfg.lagrangian,
+        )
+    else:
+        lag_ctrl = PIDLagrangianController(cfg.lagrangian)
+
     tracker = BestConvergenceTracker(
         rl_dir,
         worlds=tracker_worlds,
         window_per_world=cfg.training.window_per_world,
         keep_top_k=cfg.training.keep_top_k,
+        selection_mode=cfg.training.selection_mode,
+        feasibility_v_floor_m_s=cfg.training.feasibility_v_floor_m_s,
+        tier_gated=cfg.training.tracker_tier_gated,
     )
     start_ep = tracker.episode_idx
     layouts_jsonl_path = rl_dir / "episode_layouts.jsonl"
@@ -1562,7 +1974,7 @@ def stage_train_rl(
 
     def _save_snapshot_bundle(dst_dir: Path) -> dict[str, Any]:
         sac.save_checkpoint(dst_dir / "model.pt", cfg.contract)
-        shutil.copy2(bundle_p, dst_dir / "world_model_bundle.pt")
+        shutil.copy2(active_bundle_p, dst_dir / "world_model_bundle.pt")
         meta = {
             "mode": mode.value,
             "contract_sha256": cfg.contract["sha256"],
@@ -1574,22 +1986,27 @@ def stage_train_rl(
 
     try:
         for ep in range(start_ep, ep_target):
+            ep_adr_tier_index: int | None = None
             if curriculum == "adr":
                 assert adr_state is not None
+                ep_adr_tier_index = int(adr_state.tier_index)
                 world_key = adr_state.next_world_key()
                 world_bucket = randomized_world_bucket(world_key)
             else:
                 world_key = rl_schedule[ep]
                 world_bucket = randomized_world_bucket(world_key) if curriculum == "randomized" else world_key
             ep_id = f"{mode.value}_ep_{ep:04d}_{world_key}"
-            trs, metrics = gz_env.collect_episode(
-                runtime,
-                world_key=world_key,
-                episode_id=ep_id,
-                deterministic=False,
-                seed=resolved_seed + ep,
-                session_dir=rl_dir / "sessions" / ep_id,
-            )
+            collect_kwargs: dict[str, Any] = {
+                "world_key": world_key,
+                "episode_id": ep_id,
+                "deterministic": False,
+                "seed": resolved_seed + ep,
+                "session_dir": rl_dir / "sessions" / ep_id,
+            }
+            ep_mu_min = adr_state.hard_friction_min_mu if (adr_state is not None and adr_state.tier == "hard") else None
+            if ep_mu_min is not None and _accepts_kwarg(gz_env.collect_episode, "friction_mu_min"):
+                collect_kwargs["friction_mu_min"] = ep_mu_min
+            trs, metrics = gz_env.collect_episode(runtime, **collect_kwargs)
 
             if trs:
                 sac.replay_buffer.add_episode(trs)
@@ -1605,10 +2022,23 @@ def stage_train_rl(
                     )
                 )
 
+            lag_lambdas = lag_ctrl.lambdas if cfg.lagrangian.enabled else None
             if sac.replay_buffer.num_episodes >= 2:
                 n_updates = upd_per_ep + max(0, int(updates_per_step)) * len(trs)
                 for _ in range(n_updates):
-                    last_diag = sac.update()
+                    last_diag = sac.update(lagrangian_lambdas=lag_lambdas)
+
+            mean_ct = float(metrics.get("mean_cost_ct", 0.0))
+            mean_shock = float(metrics.get("mean_cost_shock", 0.0))
+            mean_sat = float(metrics.get("mean_cost_sat", 0.0))
+            mean_speed = (
+                float(metrics["mean_cost_speed"])
+                if metrics.get("mean_cost_speed") is not None
+                else (0.0 if cfg.lagrangian.d_speed is not None else None)
+            )
+            lag_diag = lag_ctrl.update_episode(mean_ct, mean_shock, mean_sat, mean_speed=mean_speed)
+            if cfg.lagrangian.enabled:
+                lag_ctrl.save(lag_state_path)
 
             if (ep + 1) % 4 == 0 and sac.replay_buffer.num_episodes >= 4:
                 present_buckets = sorted(
@@ -1649,11 +2079,25 @@ def stage_train_rl(
 
             adr_status: dict[str, Any] | None = None
             if curriculum == "adr" and adr_state is not None:
-                adr_status = adr_state.record_outcome(world_key, bool(metrics.get("mission_pass", False)))
+                raw_regret = float(last_diag.get("critic_loss", 0.0)) + float(metrics.get("constraint_viol", 0.0))
+                if not math.isfinite(raw_regret):
+                    raw_regret = 0.0 if bool(metrics.get("mission_pass", False)) else 1.0
+                adr_status = adr_state.record_outcome(
+                    world_key,
+                    bool(metrics.get("mission_pass", False)),
+                    ct_max_cm=float(metrics["truth_ct_max_cm"]) if metrics.get("truth_ct_max_cm") is not None else None,
+                    avg_speed_m_s=float(metrics["avg_speed_m_s"]) if metrics.get("avg_speed_m_s") is not None else None,
+                    sat_pct=float(metrics["sat_pct"]) if metrics.get("sat_pct") is not None else None,
+                    regret_score=raw_regret,
+                )
                 adr_state.save(adr_state_path)
 
             if wm_finetune_every > 0 and (ep + 1) % wm_finetune_every == 0:
-                real_pool = [e for e in (collected_eps + real_episodes) if not e.episode_id.startswith("dyna_")]
+                real_pool = [
+                    e
+                    for e in (collected_eps + real_episodes)
+                    if not e.episode_id.startswith("dyna_") and e.transitions
+                ]
                 train_pool = [e for e in real_pool if e.split == "train"]
                 val_pool = [e for e in real_pool if e.split == "val"] or train_pool[-2:]
                 if len(train_pool) >= 2 and val_pool:
@@ -1671,8 +2115,13 @@ def stage_train_rl(
                     )
                     world_model.eval()
                     updated_wm_metrics = {**wm_bundle_metrics, "finetuned_at_ep": ep + 1}
+                    save_target = (
+                        bundle_p
+                        if bundle_p.resolve().is_relative_to(out_dir.resolve())
+                        else rl_bundle_p
+                    )
                     save_world_model_bundle(
-                        bundle_p,
+                        save_target,
                         encoder=encoder,
                         world_model=world_model,
                         dynamics=world_model.dynamics,
@@ -1680,9 +2129,10 @@ def stage_train_rl(
                         contract_sha256=cfg.contract["sha256"],
                         metrics=updated_wm_metrics,
                     )
+                    active_bundle_p = save_target
                     wm_bundle_metrics = updated_wm_metrics
                     _atomic_write_text(
-                        bundle_p.parent / "world_model_finetune_meta.json",
+                        save_target.parent / "world_model_finetune_meta.json",
                         json.dumps(
                             _json_clean(
                                 {
@@ -1697,9 +2147,18 @@ def stage_train_rl(
                     )
 
             extra_record: dict[str, Any] = {**metrics, **last_diag, "raw_world_key": world_key}
+            if cfg.lagrangian.enabled:
+                extra_record["lagrangian_lambdas"] = list(lag_diag["lambdas"])
+                if len(lag_diag["lambdas"]) >= 4:
+                    extra_record["lam_speed"] = float(lag_diag["lambdas"][3])
             if adr_status is not None:
                 extra_record["adr_tier"] = adr_status["tier"]
+                extra_record["adr_tier_index"] = (
+                    ep_adr_tier_index if ep_adr_tier_index is not None else int(adr_status["tier_index"])
+                )
                 extra_record["adr_action"] = adr_status["action"]
+                extra_record["hard_friction_min_mu"] = adr_status["hard_friction_min_mu"]
+                extra_record["adr_choice_source"] = adr_status["choice_source"]
             rec = tracker.record_episode(
                 step=int(sac.update_steps),
                 world=world_bucket,
@@ -1713,6 +2172,11 @@ def stage_train_rl(
                 az_rms=float(metrics["az_rms"]),
                 extra=extra_record,
                 checkpoint_saver=_save_snapshot_bundle,
+                feasible=bool(metrics["feasible"]) if metrics.get("feasible") is not None else None,
+                hv4d=float(metrics["hv4d"]) if metrics.get("hv4d") is not None else None,
+                avg_speed_m_s=float(metrics["avg_speed_m_s"]) if metrics.get("avg_speed_m_s") is not None else None,
+                barn_score=float(metrics["barn_score"]) if metrics.get("barn_score") is not None else None,
+                vdv_z_iso=float(metrics["vdv_z_iso"]) if metrics.get("vdv_z_iso") is not None else None,
             )
             ep_history.append({"episode_idx": rec.episode_idx, "world": world_key, "bucket": world_bucket, **metrics})
 
@@ -1725,11 +2189,17 @@ def stage_train_rl(
                     "world_bucket": world_bucket,
                     "outcome": str(metrics["outcome"]),
                     "mission_pass": bool(metrics["mission_pass"]),
-                    "layout": sample_randomized_layout(*parsed_rand).to_dict() if parsed_rand is not None else None,
+                    "layout": (
+                        sample_randomized_layout(*parsed_rand, friction_mu_min=ep_mu_min).to_dict()
+                        if parsed_rand is not None
+                        else None
+                    ),
                 }
                 if adr_status is not None:
                     layout_record["adr_tier"] = adr_status["tier"]
                     layout_record["adr_action"] = adr_status["action"]
+                    layout_record["hard_friction_min_mu"] = adr_status["hard_friction_min_mu"]
+                    layout_record["adr_choice_source"] = adr_status["choice_source"]
                 with layouts_jsonl_path.open("a", encoding="utf-8") as lf:
                     lf.write(json.dumps(_json_clean(layout_record), sort_keys=True) + "\n")
                     lf.flush()
@@ -1749,6 +2219,9 @@ def stage_train_rl(
             if adr_state is not None:
                 trainer_state_payload["adr_tier"] = adr_state.tier
                 trainer_state_payload["adr_tier_index"] = int(adr_state.tier_index)
+                trainer_state_payload["hard_friction_min_mu"] = float(adr_state.hard_friction_min_mu)
+            if cfg.lagrangian.enabled:
+                trainer_state_payload["lagrangian"] = lag_ctrl.state.to_dict()
             _atomic_write_text(
                 latest_dir / "trainer_state.json",
                 json.dumps(trainer_state_payload, indent=2),
@@ -1773,7 +2246,12 @@ def stage_train_rl(
     if adr_state is not None:
         summary["adr_tier"] = adr_state.tier
         summary["adr_tier_index"] = int(adr_state.tier_index)
+        summary["hard_friction_min_mu"] = float(adr_state.hard_friction_min_mu)
         summary["adr_state"] = adr_state.to_dict()
+    if cfg.lagrangian.enabled:
+        summary["lagrangian"] = lag_ctrl.state.to_dict()
+        if len(lag_ctrl.lambdas) >= 4:
+            summary["lam_speed"] = float(lag_ctrl.lambdas[3])
     _atomic_write_text(rl_dir / "training_summary.json", json.dumps(_json_clean(summary), indent=2))
     return rl_dir
 
@@ -2178,6 +2656,7 @@ __all__ = [
     "RANDOMIZED_VAL_WORLDS",
     "TrajectoryArchiveEpisode",
     "_resolve_rl_eval_model",
+    "_should_excite_yaw_residual",
     "build_randomized_collect_plan",
     "build_randomized_rl_schedule",
     "load_trajectory_archive",

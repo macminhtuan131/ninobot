@@ -161,6 +161,7 @@ class OperatingEnvelope:
     max_epistemic_uncertainty: float = 1.5
     max_inference_ms: float = 50.0
     hardware_authorized: bool = False
+    max_yaw_residual_rad_s: float = 0.0
 
     def __post_init__(self) -> None:
         if type(self.hardware_authorized) is not bool:
@@ -169,10 +170,16 @@ class OperatingEnvelope:
             if f.name == "hardware_authorized":
                 continue
             val = getattr(self, f.name)
+            if f.name == "max_yaw_residual_rad_s":
+                if not is_finite_number(val) or val < 0.0:
+                    raise ValueError("max_yaw_residual_rad_s must be finite and non-negative")
+                continue
             if not is_finite_number(val) or val <= 0.0:
                 raise ValueError(f"{f.name} must be finite and positive")
         if not (0.0 < self.min_alpha <= self.max_alpha <= 1.0):
             raise ValueError("Alpha bounds must satisfy 0 < min_alpha <= max_alpha <= 1")
+        if self.max_yaw_residual_rad_s > self.max_yaw_rad_s + 1e-12:
+            raise ValueError("max_yaw_residual_rad_s cannot exceed max_yaw_rad_s")
         if self.control_dt_s > self.max_step_gap_s:
             raise ValueError("control_dt_s cannot exceed max_step_gap_s")
         if self.max_forward_m_s > self.wheel_speed_m_s + 1e-12:
@@ -363,6 +370,52 @@ class HistoryBatch:
 
 
 @dataclass(frozen=True)
+class ActionSpec:
+    action_dim: int = 1
+    min_alpha: float = 0.25
+    max_alpha: float = 1.0
+    max_yaw_residual_rad_s: float = 0.0
+
+    def __post_init__(self) -> None:
+        if type(self.action_dim) is not int or self.action_dim not in (1, 2):
+            raise ValueError("action_dim must be 1 or 2")
+        if not (
+            is_finite_number(self.min_alpha)
+            and is_finite_number(self.max_alpha)
+            and 0.0 < self.min_alpha <= self.max_alpha <= 1.0
+        ):
+            raise ValueError("Alpha bounds must satisfy 0 < min_alpha <= max_alpha <= 1")
+        if not (is_finite_number(self.max_yaw_residual_rad_s) and self.max_yaw_residual_rad_s >= 0.0):
+            raise ValueError("max_yaw_residual_rad_s must be finite and non-negative")
+
+    @classmethod
+    def from_envelope(cls, envelope: OperatingEnvelope, action_dim: int = 1) -> ActionSpec:
+        return cls(
+            action_dim=action_dim,
+            min_alpha=envelope.min_alpha,
+            max_alpha=envelope.max_alpha,
+            max_yaw_residual_rad_s=envelope.max_yaw_residual_rad_s,
+        )
+
+
+def apply_yaw_residual(
+    nominal_cmd: tuple[float, float],
+    yaw_residual_rad_s: float,
+    envelope: OperatingEnvelope = OperatingEnvelope(),
+) -> tuple[float, float]:
+    nom_v = float(nominal_cmd[0])
+    nom_yaw = float(nominal_cmd[1])
+    if not (is_finite_number(nom_v) and is_finite_number(nom_yaw)):
+        raise ValueError("nominal_cmd must contain finite numbers")
+    if not is_finite_number(yaw_residual_rad_s):
+        raise ValueError("yaw_residual_rad_s must be finite")
+    max_res = float(envelope.max_yaw_residual_rad_s)
+    clamped_res = max(-max_res, min(max_res, float(yaw_residual_rad_s)))
+    clamped_yaw = max(-float(envelope.max_yaw_rad_s), min(float(envelope.max_yaw_rad_s), nom_yaw + clamped_res))
+    return (nom_v, float(clamped_yaw))
+
+
+@dataclass(frozen=True)
 class CandidateProfile:
     name: str
     alphas: tuple[float, ...]
@@ -371,6 +424,7 @@ class CandidateProfile:
     projection_reasons: tuple[str, ...]
     feasible: bool
     is_fallback: bool = False
+    yaw_residuals: tuple[float, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -443,6 +497,8 @@ class GovernorDecision:
     epistemic_uncertainty: float
     inference_ms: float
     rl_alpha: float | None = None
+    requested_yaw_residual_rad_s: float = 0.0
+    rl_yaw_residual_rad_s: float | None = None
 
 
 class SafetyAction(str, Enum):
@@ -487,6 +543,8 @@ class ReplayTransition:
     truncated: bool = False
     privileged_obs: np.ndarray | None = None
     next_privileged_obs: np.ndarray | None = None
+    requested_yaw_residual_rad_s: float = 0.0
+    costs: tuple[float, float, float] | tuple[float, float, float, float] = (0.0, 0.0, 0.0)
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "features", _readonly_array(self.features))
@@ -509,6 +567,12 @@ class ReplayTransition:
         for flag_name in ("governor_intervened", "terminated", "truncated"):
             if type(getattr(self, flag_name)) is not bool:
                 raise ValueError(f"{flag_name} must be a boolean")
+        if isinstance(self.costs, (str, bytes)) or not hasattr(self.costs, "__len__"):
+            raise ValueError("costs must be a 3-tuple or 4-tuple of finite numbers")
+        costs_tuple = tuple(self.costs)
+        if len(costs_tuple) not in (3, 4) or not all(is_finite_number(c) for c in costs_tuple):
+            raise ValueError("costs must be a 3-tuple or 4-tuple of finite numbers")
+        object.__setattr__(self, "costs", tuple(float(c) for c in costs_tuple))
 
     @property
     def accepted_command(self) -> tuple[float, float]:
@@ -557,10 +621,13 @@ def contract_identity(
 ) -> dict[str, Any]:
     if not isinstance(envelope, OperatingEnvelope):
         raise ValueError("envelope must be an OperatingEnvelope")
+    envelope_dict = asdict(envelope)
+    if envelope.max_yaw_residual_rad_s == 0.0:
+        envelope_dict.pop("max_yaw_residual_rad_s", None)
     payload: dict[str, Any] = {
         "contract_id": CONTRACT_ID,
         "contract_version": CONTRACT_VERSION,
-        "envelope": asdict(envelope),
+        "envelope": envelope_dict,
         "feature_names": list(FEATURE_NAMES),
         "feature_units": dict(FEATURE_UNITS),
         "feature_scales": dict(FEATURE_SCALES),

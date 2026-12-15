@@ -14,6 +14,7 @@ from launch.actions import (
     Shutdown,
     UnsetEnvironmentVariable,
 )
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.substitutions import (
     Command,
@@ -86,12 +87,26 @@ def generate_launch_description():
     default_effort_drive_config = str(
         NINO_AI_ROOT / "config" / "effort_drive_matched_075ms.yaml"
     )
+    default_controllers_file = IfElseSubstitution(
+        EqualsSubstitution(LaunchConfiguration("inner_loop"), "dec_ladrc"),
+        if_value=str(NINO_AI_ROOT / "config" / "controllers_1000hz.yaml"),
+        else_value=PathJoinSubstitution(
+            [FindPackageShare("nino_control"), "config", "controllers.yaml"]
+        ),
+    )
+    resolved_controllers_file = IfElseSubstitution(
+        EqualsSubstitution(LaunchConfiguration("controllers_file"), ""),
+        if_value=default_controllers_file,
+        else_value=LaunchConfiguration("controllers_file"),
+    )
     bridge_config = PathJoinSubstitution([package_share, "config", "bridge.yaml"])
 
     robot_description = ParameterValue(
         Command([
             "xacro ",
             LaunchConfiguration("urdf_file"),
+            " controllers_file:=",
+            resolved_controllers_file,
             " contact_lab:=",
             LaunchConfiguration("contact_lab"),
             " terrain_preview:=",
@@ -164,10 +179,31 @@ def generate_launch_description():
         executable="effort_drive",
         name="effort_drive",
         output="screen",
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration("inner_loop"), "pi")),
         parameters=[
             LaunchConfiguration("effort_drive_config"),
             {"use_sim_time": True},
         ],
+    )
+
+    pythonpath_entries = [str(NINO_AI_ROOT)]
+    if os.environ.get("PYTHONPATH"):
+        pythonpath_entries.append(os.environ["PYTHONPATH"])
+    dec_ladrc_drive = ExecuteProcess(
+        cmd=[
+            "python3",
+            "-m",
+            "nino_ai.dec_ladrc_drive",
+            "--ros-args",
+            "--params-file",
+            LaunchConfiguration("effort_drive_config"),
+            "-p",
+            "use_sim_time:=true",
+        ],
+        name="effort_drive",
+        output="screen",
+        condition=IfCondition(EqualsSubstitution(LaunchConfiguration("inner_loop"), "dec_ladrc")),
+        additional_env={"PYTHONPATH": os.pathsep.join(pythonpath_entries)},
     )
 
     ros_domain_id = os.environ.get(
@@ -196,9 +232,19 @@ def generate_launch_description():
             description="Path to robot URDF/xacro file",
         ),
         DeclareLaunchArgument(
+            "controllers_file",
+            default_value="",
+            description="Path to ros2_control controller YAML (auto-selected by inner_loop when empty)",
+        ),
+        DeclareLaunchArgument(
             "effort_drive_config",
             default_value=default_effort_drive_config,
             description="Path to effort_drive parameter YAML",
+        ),
+        DeclareLaunchArgument(
+            "inner_loop",
+            default_value="pi",
+            description="Inner-loop drive controller ('pi' or 'dec_ladrc')",
         ),
         DeclareLaunchArgument(
             "headless",
@@ -301,7 +347,7 @@ def generate_launch_description():
                 on_exit=partial(
                     after_required_process,
                     label="Controller activation",
-                    success_actions=[effort_drive],
+                    success_actions=[effort_drive, dec_ladrc_drive],
                 ),
             )
         ),

@@ -18,6 +18,15 @@ import yaml
 from .contracts import OperatingEnvelope, ReplayTransition, SensorSnapshot, is_finite_number
 from .config_loader import NinoAIExperimentConfig
 from .history import extract_physics_features
+from .metrics_gen3 import (
+    WHEEL_RADIUS_M,
+    FeasibilitySpec,
+    Gen3EpisodeMetrics,
+    compute_barn_score,
+    compute_gen3_waveform_metrics,
+    compute_hv4d_point,
+    evaluate_feasibility,
+)
 from .ood_worlds import ALL_WORLD_SPECS, GeneratedWorldAssets, prepare_world_assets
 from .randomized_worlds import parse_randomized_world_key, sample_randomized_layout
 from .reward import NinoAIReward, NinoRewardState, RewardConfig, RewardStepInput
@@ -304,7 +313,14 @@ class PathFollowerConfig:
     kp_y: float = 2.60
     kp_yaw: float = 2.20
     kd_yaw: float = 0.18
+    max_nominal_yaw_rad_s: float | None = None
     goal_tolerance_m: float = 0.02
+
+    def __post_init__(self) -> None:
+        if self.max_nominal_yaw_rad_s is not None:
+            if not is_finite_number(self.max_nominal_yaw_rad_s) or float(self.max_nominal_yaw_rad_s) <= 0.0:
+                raise ValueError("max_nominal_yaw_rad_s must be finite and > 0")
+            object.__setattr__(self, "max_nominal_yaw_rad_s", float(self.max_nominal_yaw_rad_s))
 
 
 class NominalPathFollower:
@@ -327,6 +343,8 @@ class NominalPathFollower:
 
         raw_yaw = -cfg.kp_y * pose.y_m - cfg.kp_yaw * pose.yaw_rad - cfg.kd_yaw * pose.yaw_rate_rad_s
         yaw_cap = max(0.0, envelope.max_yaw_rad_s - 1e-6)
+        if cfg.max_nominal_yaw_rad_s is not None:
+            yaw_cap = min(yaw_cap, max(0.0, float(cfg.max_nominal_yaw_rad_s) - 1e-6))
         yaw_nom = max(-yaw_cap, min(yaw_cap, raw_yaw))
         half_n = abs(yaw_nom) * 0.5 * envelope.wheel_track_m
         v_wheel_cap = max(0.0, envelope.wheel_speed_m_s - half_n - 1e-6)
@@ -583,6 +601,7 @@ class DriveDiagnosticsSample:
     right_applied_nm: float
     left_limited: bool
     right_limited: bool
+    have_wheel_state: float = 1.0
 
 
 class DriveDiagnosticsTracker:
@@ -618,7 +637,9 @@ class DriveDiagnosticsTracker:
         right_applied_nm: float,
         left_limited: bool | float | int,
         right_limited: bool | float | int,
+        have_wheel_state: float | bool | int = 1.0,
     ) -> DriveDiagnosticsSample:
+        have_ws_val = float(have_wheel_state)
         nums = (
             sim_time_s,
             left_actual_rad_s,
@@ -627,6 +648,7 @@ class DriveDiagnosticsTracker:
             right_pi_nm,
             left_applied_nm,
             right_applied_nm,
+            have_ws_val,
         )
         if not all(is_finite_number(v) for v in nums):
             raise ValueError("Drive diagnostics sample contains non-finite numeric fields")
@@ -640,6 +662,7 @@ class DriveDiagnosticsTracker:
             right_applied_nm=float(right_applied_nm),
             left_limited=bool(left_limited) if isinstance(left_limited, bool) else bool(float(left_limited) > 0.5),
             right_limited=bool(right_limited) if isinstance(right_limited, bool) else bool(float(right_limited) > 0.5),
+            have_wheel_state=have_ws_val,
         )
         self._samples.append(rec)
         return rec
@@ -652,10 +675,15 @@ class DriveDiagnosticsTracker:
         if not data:
             return None
         indices: tuple[int, ...] | None = None
+        have_wheel_state: float | int | bool = 1.0
         if labels:
             label_to_idx = {name.strip(): idx for idx, name in enumerate(labels) if name.strip()}
             if all(field in label_to_idx for field in DRIVE_DIAG_FIELD_NAMES):
                 indices = tuple(label_to_idx[field] for field in DRIVE_DIAG_FIELD_NAMES)
+            if "have_wheel_state" in label_to_idx and label_to_idx["have_wheel_state"] < len(data):
+                have_wheel_state = data[label_to_idx["have_wheel_state"]]
+        elif len(data) > 23:
+            have_wheel_state = data[23]
         if indices is None:
             indices = DRIVE_DIAG_FALLBACK_INDICES
         if max(indices) >= len(data):
@@ -670,6 +698,7 @@ class DriveDiagnosticsTracker:
             data[indices[6]],
             data[indices[7]],
             data[indices[8]],
+            have_wheel_state=have_wheel_state,
         )
 
     def compute_metrics(
@@ -745,10 +774,26 @@ class DriveDiagnosticsTracker:
             "sample_count": float(len(ct)),
         }
 
-    def window_summary(self, since_s: float, until_s: float) -> dict[str, float]:
+    def _window_samples(self, since_s: float, until_s: float) -> list[DriveDiagnosticsSample]:
         lo = float(since_s) - 1e-9
         hi = float(until_s) + 1e-9
-        samples = [s for s in self._samples if lo < s.sim_time_s <= hi]
+        return [s for s in self._samples if lo < s.sim_time_s <= hi]
+
+    def window_torque_sat_frac(self, since_s: float, until_s: float) -> float:
+        """Return fraction of window samples with raw PI torque at or above saturation limit."""
+        samples = self._window_samples(since_s, until_s)
+        if not samples:
+            return 0.0
+        sat_thresh = self.sat_limit - 1e-4
+        sat_count = sum(
+            1
+            for s in samples
+            if abs(s.left_pi_nm) >= sat_thresh or abs(s.right_pi_nm) >= sat_thresh
+        )
+        return float(sat_count) / float(len(samples))
+
+    def window_summary(self, since_s: float, until_s: float) -> dict[str, float]:
+        samples = self._window_samples(since_s, until_s)
         if not samples:
             return {
                 "count": 0.0,
@@ -812,6 +857,11 @@ def compute_episode_metrics(
     truth_ct_max_m_override: float | None = None,
     step_dts_s: Sequence[float] | None = None,
     drive_metrics: Mapping[str, float] | None = None,
+    imu_samples: Sequence[ImuSampleRecord] | None = None,
+    drive_samples: Sequence[DriveDiagnosticsSample] | None = None,
+    step_stamps_s: Sequence[float] | None = None,
+    feasibility_spec: FeasibilitySpec = FeasibilitySpec(),
+    wheel_radius_m: float = WHEEL_RADIUS_M,
 ) -> dict[str, Any]:
     t_ct = np.asarray(truth_ct_m, dtype=np.float64)
     e_ct = np.asarray(est_ct_m, dtype=np.float64)
@@ -875,6 +925,123 @@ def compute_episode_metrics(
     )
 
     dm = drive_metrics if drive_metrics is not None else {}
+    sat_pct = float(dm.get("sat_pct", float("nan")))
+    az_rms_val = float(imu_metrics.get("az_rms", 0.0))
+    az_peak_val = float(imu_metrics.get("az_peak", 0.0))
+    cf_z_raw_fallback = float(az_peak_val / az_rms_val) if az_rms_val > 1e-9 else 0.0
+    corridor_margin_cm = float(feasibility_spec.corridor_cm - truth_ct_max_cm)
+    barn_score = compute_barn_score(mission_pass, float(progress_m), float(duration_s))
+    feasible, constraint_viol, viol_reasons = evaluate_feasibility(
+        mission_pass,
+        truth_ct_max_cm,
+        avg_speed_m_s,
+        sat_pct,
+        safety_hold_pct,
+        spec=feasibility_spec,
+        progress_m=float(progress_m),
+    )
+
+    if imu_samples is not None or drive_samples is not None or step_stamps_s is not None:
+        imu_list = list(imu_samples) if imu_samples is not None else []
+        drive_list = list(drive_samples) if drive_samples is not None else []
+        imu_t = [float(s.stamp_s) for s in imu_list]
+        ax = [float(s.lin_acc[0]) for s in imu_list]
+        ay = [float(s.lin_acc[1]) for s in imu_list]
+        az = [float(s.lin_acc[2]) for s in imu_list]
+
+        if step_stamps_s is not None and len(step_stamps_s) == t_ct.size:
+            pose_t: Sequence[float] | np.ndarray = step_stamps_s
+        elif step_dts_s is not None and len(step_dts_s) == t_ct.size:
+            pose_t = np.cumsum(np.asarray(step_dts_s, dtype=np.float64))
+        else:
+            pose_t = ()
+
+        v_body: Sequence[float] = (
+            actual_speeds_m_s
+            if actual_speeds_m_s is not None and len(actual_speeds_m_s) == t_ct.size
+            else ()
+        )
+        ctrl_t = [float(s.sim_time_s) for s in drive_list]
+        tau_l = [float(s.left_applied_nm) for s in drive_list]
+        tau_r = [float(s.right_applied_nm) for s in drive_list]
+        w_l = [float(s.left_actual_rad_s) for s in drive_list]
+        w_r = [float(s.right_actual_rad_s) for s in drive_list]
+
+        wf = compute_gen3_waveform_metrics(
+            imu_t=imu_t,
+            ax=ax,
+            ay=ay,
+            az=az,
+            pose_t=pose_t,
+            ct_m=t_ct if len(pose_t) == t_ct.size else (),
+            yaw_err_rad=h_err if len(pose_t) == h_err.size else (),
+            v_body=v_body,
+            ctrl_t=ctrl_t,
+            tau_l=tau_l,
+            tau_r=tau_r,
+            w_l=w_l,
+            w_r=w_r,
+            progress_m=float(progress_m),
+            wheel_radius=float(wheel_radius_m),
+            corridor_cm=feasibility_spec.corridor_cm,
+        )
+        cf_z_raw = wf["cf_z_raw"] if math.isfinite(wf["cf_z_raw"]) else cf_z_raw_fallback
+        ct_p95_for_hv = wf["ct_p95_cm"] if math.isfinite(wf["ct_p95_cm"]) else truth_ct_p95_cm
+        hv4d = compute_hv4d_point(
+            ct_p95_for_hv,
+            wf["vdv_z_iso"],
+            float(duration_s),
+            wf["cot"],
+            mission_pass=mission_pass,
+        )
+        gen3 = Gen3EpisodeMetrics(
+            vdv_z_iso=wf["vdv_z_iso"],
+            vdv_total_iso=wf["vdv_total_iso"],
+            mtvv_z_iso=wf["mtvv_z_iso"],
+            cf_z_iso=wf["cf_z_iso"],
+            cf_z_raw=cf_z_raw,
+            aw_z_rms=wf["aw_z_rms"],
+            ct_p95_cm=ct_p95_for_hv,
+            ct_cvar95_cm=wf["ct_cvar95_cm"],
+            corridor_margin_cm=corridor_margin_cm,
+            t_rec_mean_s=wf["t_rec_mean_s"],
+            t_rec_max_s=wf["t_rec_max_s"],
+            shock_event_count=wf["shock_event_count"],
+            mech_energy_j=wf["mech_energy_j"],
+            cot=wf["cot"],
+            wheel_slip_mean=wf["wheel_slip_mean"],
+            wheel_slip_p95=wf["wheel_slip_p95"],
+            barn_score=barn_score,
+            feasible=feasible,
+            constraint_viol=constraint_viol,
+            viol_reasons=viol_reasons,
+            hv4d=hv4d,
+        )
+        gen3_dict = gen3.to_metrics_dict()
+    else:
+        gen3_dict = {
+            "vdv_z_iso": float("nan"),
+            "vdv_total_iso": float("nan"),
+            "mtvv_z_iso": float("nan"),
+            "cf_z_iso": float("nan"),
+            "cf_z_raw": cf_z_raw_fallback,
+            "aw_z_rms": float("nan"),
+            "ct_p95_cm": truth_ct_p95_cm,
+            "ct_cvar95_cm": float("nan"),
+            "corridor_margin_cm": corridor_margin_cm,
+            "t_rec_mean_s": float("nan"),
+            "t_rec_max_s": float("nan"),
+            "shock_event_count": 0.0,
+            "mech_energy_j": float("nan"),
+            "cot": float("nan"),
+            "wheel_slip_mean": float("nan"),
+            "wheel_slip_p95": float("nan"),
+            "barn_score": barn_score,
+            "feasible": feasible,
+            "constraint_viol": constraint_viol,
+            "viol_reasons": list(viol_reasons),
+            "hv4d": float("nan"),
+        }
 
     return {
         "outcome": str(outcome),
@@ -896,15 +1063,16 @@ def compute_episode_metrics(
         "heading_rmse_deg": heading_rmse_deg,
         "ay_rms": float(imu_metrics.get("ay_rms", 0.0)),
         "ay_peak": float(imu_metrics.get("ay_peak", 0.0)),
-        "az_rms": float(imu_metrics.get("az_rms", 0.0)),
-        "az_peak": float(imu_metrics.get("az_peak", 0.0)),
+        "az_rms": az_rms_val,
+        "az_peak": az_peak_val,
         "jerk_rms": float(imu_metrics.get("jerk_rms", 0.0)),
         "roll_rate_rms": float(imu_metrics.get("roll_rate_rms", 0.0)),
         "pitch_rate_rms": float(imu_metrics.get("pitch_rate_rms", 0.0)),
         "torque_rms_nm": float(dm.get("torque_rms_nm", float("nan"))),
         "torque_l2_energy": float(dm.get("torque_l2_energy", float("nan"))),
         "slew_pct": float(dm.get("slew_pct", float("nan"))),
-        "sat_pct": float(dm.get("sat_pct", float("nan"))),
+        "sat_pct": sat_pct,
+        **gen3_dict,
     }
 
 
@@ -947,15 +1115,19 @@ class NinoAIGazeboEnv:
         kp_y: float = 2.60,
         kp_yaw: float = 2.20,
         kd_yaw: float = 0.18,
+        max_nominal_yaw_rad_s: float | None = None,
         goal_xy_tolerance_m: float = 0.25,
         goal_yaw_tolerance_rad: float = 0.25,
         effort_drive_config: str | Path | None = None,
+        inner_loop: str = "pi",
+        urdf_file: str | Path | None = None,
         ros_domain_id: int = 139,
         headless: bool = True,
         startup_timeout_s: float = 45.0,
         step_timeout_s: float = 5.0,
         assets_root: str | Path = "/tmp/nino_ai_gazebo_assets",
         windowed_fast_telemetry: bool = False,
+        feasibility_spec: FeasibilitySpec | None = None,
     ) -> None:
         self.envelope = envelope
         self.cruise_m_s = float(cruise_m_s)
@@ -965,18 +1137,40 @@ class NinoAIGazeboEnv:
         self.kp_y = float(kp_y)
         self.kp_yaw = float(kp_yaw)
         self.kd_yaw = float(kd_yaw)
+        if max_nominal_yaw_rad_s is not None:
+            if not is_finite_number(max_nominal_yaw_rad_s) or float(max_nominal_yaw_rad_s) <= 0.0:
+                raise ValueError("max_nominal_yaw_rad_s must be finite and > 0")
+            self.max_nominal_yaw_rad_s: float | None = float(max_nominal_yaw_rad_s)
+        else:
+            self.max_nominal_yaw_rad_s = None
         self.goal_xy_tolerance_m = float(goal_xy_tolerance_m)
         if not (0.0 <= self.goal_xy_tolerance_m < self.route_length_m):
             raise ValueError("goal_xy_tolerance_m must lie in [0, route_length_m)")
         if not (is_finite_number(goal_yaw_tolerance_rad) and float(goal_yaw_tolerance_rad) >= 0.0):
             raise ValueError("goal_yaw_tolerance_rad must be finite and >= 0")
         self.goal_yaw_tolerance_rad = float(goal_yaw_tolerance_rad)
+        if not isinstance(inner_loop, str) or inner_loop not in ("pi", "dec_ladrc"):
+            raise ValueError(f"inner_loop must be 'pi' or 'dec_ladrc', got {inner_loop!r}")
+        self.inner_loop = inner_loop
+        if urdf_file is not None:
+            if isinstance(urdf_file, str) and not urdf_file.strip():
+                raise ValueError("urdf_file must be a non-empty path")
+            self.urdf_file: Path | None = Path(urdf_file).resolve()
+        else:
+            self.urdf_file = None
         self.ros_domain_id = int(ros_domain_id)
         self.headless = bool(headless)
         self.startup_timeout_s = float(startup_timeout_s)
         self.step_timeout_s = float(step_timeout_s)
         self.assets_root = Path(assets_root)
         self.windowed_fast_telemetry = bool(windowed_fast_telemetry)
+        if feasibility_spec is not None and not isinstance(feasibility_spec, FeasibilitySpec):
+            raise ValueError(
+                f"feasibility_spec must be a FeasibilitySpec or None, got {type(feasibility_spec).__name__}"
+            )
+        self.feasibility_spec: FeasibilitySpec = (
+            feasibility_spec if feasibility_spec is not None else FeasibilitySpec()
+        )
 
         pkg_root = Path(__file__).resolve().parents[1]
         self.effort_drive_config = (
@@ -1005,6 +1199,7 @@ class NinoAIGazeboEnv:
                 kp_y=self.kp_y,
                 kp_yaw=self.kp_yaw,
                 kd_yaw=self.kd_yaw,
+                max_nominal_yaw_rad_s=self.max_nominal_yaw_rad_s,
             )
         )
         self.imu_tracker = ImuParityTracker(
@@ -1082,13 +1277,20 @@ class NinoAIGazeboEnv:
             "kp_y": cfg.gazebo.kp_y,
             "kp_yaw": cfg.gazebo.kp_yaw,
             "kd_yaw": cfg.gazebo.kd_yaw,
+            "max_nominal_yaw_rad_s": cfg.gazebo.max_nominal_yaw_rad_s,
             "goal_xy_tolerance_m": cfg.gazebo.goal_xy_tolerance_m,
             "effort_drive_config": cfg.gazebo.effort_drive_config,
+            "inner_loop": cfg.gazebo.inner_loop,
+            "urdf_file": cfg.gazebo.urdf_file,
             "ros_domain_id": cfg.gazebo.ros_domain_id,
             "headless": cfg.gazebo.headless,
             "startup_timeout_s": cfg.gazebo.startup_timeout_s,
             "step_timeout_s": cfg.gazebo.step_timeout_s,
             "windowed_fast_telemetry": cfg.gazebo.windowed_fast_telemetry,
+            "feasibility_spec": FeasibilitySpec(
+                v_floor_m_s=float(cfg.training.feasibility_v_floor_m_s),
+                sat_cap_pct=float(cfg.training.feasibility_sat_cap_pct),
+            ),
         }
         kwargs.update(overrides)
         return cls(**kwargs)
@@ -1103,33 +1305,32 @@ class NinoAIGazeboEnv:
         return env
 
     def _terminate_process_group(self) -> None:
-        if self._proc is None:
-            return
         proc = self._proc
         self._proc = None
-        if proc.poll() is None:
-            try:
-                pgid = os.getpgid(proc.pid)
-                for sig, wait_s in (
-                    (signal.SIGINT, 2.0),
-                    (signal.SIGTERM, 2.0),
-                    (signal.SIGKILL, 2.0),
-                ):
-                    if proc.poll() is not None:
-                        break
-                    os.killpg(pgid, sig)
-                    try:
-                        proc.wait(timeout=wait_s)
-                    except subprocess.TimeoutExpired:
-                        continue
-            except ProcessLookupError:
-                pass
-        if proc.poll() is None:
-            try:
-                proc.kill()
-                proc.wait(timeout=2.0)
-            except Exception:
-                pass
+        if proc is not None:
+            if proc.poll() is None:
+                try:
+                    pgid = os.getpgid(proc.pid)
+                    for sig, wait_s in (
+                        (signal.SIGINT, 2.0),
+                        (signal.SIGTERM, 2.0),
+                        (signal.SIGKILL, 2.0),
+                    ):
+                        if proc.poll() is not None:
+                            break
+                        os.killpg(pgid, sig)
+                        try:
+                            proc.wait(timeout=wait_s)
+                        except subprocess.TimeoutExpired:
+                            continue
+                except ProcessLookupError:
+                    pass
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=2.0)
+                except Exception:
+                    pass
         if self._log_file is not None:
             try:
                 self._log_file.close()
@@ -1191,13 +1392,15 @@ class NinoAIGazeboEnv:
             f"world_sdf:={assets.world_sdf}",
             f"world_name:={assets.world_name}",
             f"effort_drive_config:={self.effort_drive_config}",
+            f"inner_loop:={self.inner_loop}",
             f"headless:={'true' if self.headless else 'false'}",
             "contact_lab:=false",
             "terrain_preview:=false",
             "caster_wheel_damping:=0.001",
         ]
-        if assets.urdf_xacro is not None:
-            launch_cmd.append(f"urdf_file:={assets.urdf_xacro}")
+        urdf_to_use = assets.urdf_xacro if assets.urdf_xacro is not None else self.urdf_file
+        if urdf_to_use is not None:
+            launch_cmd.append(f"urdf_file:={urdf_to_use}")
 
         self._proc = subprocess.Popen(
             launch_cmd,
@@ -1515,17 +1718,71 @@ class NinoAIGazeboEnv:
             window_torque_asym=window_torque_asym,
         )
 
+    def _has_ready_drive_diagnostics(self) -> bool:
+        with self._data_lock:
+            return (
+                len(self._drive_diag_tracker._samples) > 0
+                and self._drive_diag_tracker._samples[-1].have_wheel_state >= 0.5
+            )
+
+    def _wait_drive_diagnostics_ready(self, stats: dict[str, Any]) -> dict[str, Any]:
+        """Wait for dec_ladrc diagnostics with valid wheel state after warmup."""
+        total_timeout_s = min(20.0, float(self.startup_timeout_s))
+        deadline = time.monotonic() + total_timeout_s
+        if self._has_ready_drive_diagnostics():
+            return stats
+
+        first_wait_s = min(3.0, 0.25 * total_timeout_s, max(0.0, deadline - time.monotonic()))
+        try:
+            self._wait_until(
+                self._has_ready_drive_diagnostics,
+                first_wait_s,
+                "effort_drive /nino_drive/diagnostics",
+            )
+            return stats
+        except TimeoutError:
+            pass
+
+        # dec_ladrc_drive publishes diagnostics from a sim-clock timer and needs /joint_states on /clock ticks.
+        while not self._has_ready_drive_diagnostics() and time.monotonic() < deadline:
+            self._call_world_control(pause=True, multi_step=10)
+            stats = self._pause_barrier(expected_iterations=int(stats["iterations"]) + 10)
+            if self._has_ready_drive_diagnostics():
+                return stats
+            wait_s = min(1.0, max(0.0, deadline - time.monotonic()))
+            if wait_s <= 0.0:
+                break
+            try:
+                self._wait_until(
+                    self._has_ready_drive_diagnostics,
+                    wait_s,
+                    "effort_drive /nino_drive/diagnostics wheel state",
+                )
+                return stats
+            except TimeoutError:
+                pass
+
+        if self._has_ready_drive_diagnostics():
+            return stats
+        raise TimeoutError("effort_drive /nino_drive/diagnostics or wheel state not ready after warmup")
+
     def _reset_once(
         self,
         *,
         world_key: str,
         work_dir: Path,
+        friction_mu_min: float | None = None,
     ) -> SensorSnapshot:
         with self._data_lock:
             self._episode_active = False
             self._truth_ct_max_m = 0.0
         self.close()
-        assets = prepare_world_assets(world_key, work_dir / "assets")
+        prep_kwargs: dict[str, Any] = {}
+        if self.urdf_file is not None:
+            prep_kwargs["base_xacro"] = self.urdf_file
+        if friction_mu_min is not None:
+            prep_kwargs["friction_mu_min"] = friction_mu_min
+        assets = prepare_world_assets(world_key, work_dir / "assets", **prep_kwargs)
         self._assets = assets
         self._sync_iterations = int(round(self.envelope.control_dt_s / assets.physics_dt_s))
         if self._sync_iterations < 1:
@@ -1571,6 +1828,8 @@ class NinoAIGazeboEnv:
         self._publish_cmd_vel(0.0, 0.0)
         self._call_world_control(pause=True, multi_step=50)
         stats = self._pause_barrier(expected_iterations=int(stats["iterations"]) + 50)
+        if self.inner_loop == "dec_ladrc" and self._node is not None:
+            stats = self._wait_drive_diagnostics_ready(stats)
         self._episode_start_s = stats["sim_s"]
         self._last_cmd_s = self._episode_start_s
         with self._data_lock:
@@ -1584,6 +1843,7 @@ class NinoAIGazeboEnv:
         world_key: str = "long_hall",
         session_dir: str | Path | None = None,
         max_attempts: int = 2,
+        friction_mu_min: float | None = None,
     ) -> SensorSnapshot:
         attempts = max(1, int(max_attempts))
         last_exc: Exception | None = None
@@ -1596,7 +1856,10 @@ class NinoAIGazeboEnv:
                 base = Path(session_dir)
                 work_dir = base.with_name(f"{base.name}_retry{attempt}")
             try:
-                return self._reset_once(world_key=world_key, work_dir=work_dir)
+                reset_kwargs: dict[str, Any] = {"world_key": world_key, "work_dir": work_dir}
+                if friction_mu_min is not None:
+                    reset_kwargs["friction_mu_min"] = friction_mu_min
+                return self._reset_once(**reset_kwargs)
             except (TimeoutError, RuntimeError) as exc:
                 last_exc = exc
                 self.close()
@@ -1779,6 +2042,7 @@ class NinoAIGazeboEnv:
         seed: int = 0,
         session_dir: str | Path | None = None,
         max_attempts: int = 3,
+        friction_mu_min: float | None = None,
     ) -> tuple[list[ReplayTransition], dict[str, Any]]:
         ep_id = episode_id or f"{runtime.mode.value}_{world_key}_{uuid.uuid4().hex[:6]}"
         attempts = max(1, int(max_attempts))
@@ -1806,10 +2070,13 @@ class NinoAIGazeboEnv:
             safety_hold_flags: list[bool] = []
             actual_speeds: list[float] = []
             step_dts: list[float] = []
+            step_stamps: list[float] = []
+            step_costs_list: list[tuple[float, float, float, float]] = []
             ep_reward = 0.0
             outcome = "TIME_LIMIT"
             infeasible = False
             consecutive_safety_holds = 0
+            positive_cmd_steps = 0
             last_progress = 0.0
             last_duration = 0.0
             last_stamp_s = 0.0
@@ -1817,10 +2084,15 @@ class NinoAIGazeboEnv:
             last_next_snap: SensorSnapshot | None = None
             imu_m: dict[str, float] = {}
             drive_m: dict[str, float] | None = None
+            imu_samples_snap: list[ImuSampleRecord] = []
+            drive_samples_snap: list[DriveDiagnosticsSample] = []
             succeeded_attempt = False
 
             try:
-                snap = self.reset(world_key=world_key, session_dir=attempt_session_dir)
+                reset_kwargs: dict[str, Any] = {"world_key": world_key, "session_dir": attempt_session_dir}
+                if friction_mu_min is not None:
+                    reset_kwargs["friction_mu_min"] = friction_mu_min
+                snap = self.reset(**reset_kwargs)
                 last_stamp_s = self._episode_start_s
                 cur_truth_ct_m = float(self._read_truth_pose()[1])
                 snap = self._warmup_runtime(runtime, snap)
@@ -1833,10 +2105,26 @@ class NinoAIGazeboEnv:
                         requested_alpha=trace.requested_alpha,
                         safety_safe=trace.safety_verdict.safe,
                     )
+                    c_ct = min(20.0, (max(0.0, abs(info.truth_ct_m) - 0.05) / 0.05) ** 2)
+                    c_shock_4th = min(16.0, (abs(info.vertical_accel_m_s2) / 8.0) ** 4)
+                    raw_sat = next_snap.window_sat_frac
+                    c_sat = float(raw_sat) if (raw_sat is not None and math.isfinite(float(raw_sat))) else 0.0
+                    with self._data_lock:
+                        if self.drive_tracker.sample_count > 0 and self.drive_tracker._window_samples(
+                            snap.stamp_s, next_snap.stamp_s
+                        ):
+                            c_sat = self.drive_tracker.window_torque_sat_frac(snap.stamp_s, next_snap.stamp_s)
+                    if step_idx >= 10 and float(trace.nominal_cmd[0]) >= 0.45:
+                        c_speed = min(4.0, (max(0.0, 0.60 - float(info.actual_v_m_s)) / 0.15) ** 2)
+                    else:
+                        c_speed = 0.0
+                    step_costs = (float(c_ct), float(c_shock_4th), float(c_sat), float(c_speed))
+                    step_costs_list.append(step_costs)
                     last_next_snap = next_snap
                     truth_ct.append(info.truth_ct_m)
                     est_ct.append(info.est_ct_m)
                     heading_errs.append(info.heading_err_rad)
+                    step_stamps.append(float(info.stamp_s))
                     step_dts.append(max(1e-4, float(info.stamp_s) - last_stamp_s))
                     if trace.nominal_cmd[0] > 0.10:
                         speed_scales.append(float(trace.final_cmd[0]) / float(trace.nominal_cmd[0]))
@@ -1848,6 +2136,21 @@ class NinoAIGazeboEnv:
                     last_progress = info.progress_m
                     last_stamp_s = info.stamp_s
                     last_duration = info.stamp_s - self._episode_start_s
+                    if float(trace.final_cmd[0]) > 0.25:
+                        positive_cmd_steps += 1
+                    # Retry early when Gazebo stalls at spawn with zero wheel motion under positive cmd_vel.
+                    if (
+                        step_idx == 25
+                        and attempt < attempts
+                        and last_duration >= 1.0
+                        and positive_cmd_steps >= 15
+                        and abs(last_progress) < 0.005
+                        and len(actual_speeds) >= 15
+                        and max(abs(v) for v in actual_speeds[-15:]) < 0.005
+                    ):
+                        raise RuntimeError(
+                            "zero_motion_startup_hang: robot stationary under positive cmd_vel after warmup"
+                        )
                     is_warmup_only_hold = (
                         not trace.safety_verdict.safe
                         and tuple(trace.safety_verdict.reasons) == ("history_not_ready",)
@@ -1879,6 +2182,7 @@ class NinoAIGazeboEnv:
                                     tr_built,
                                     privileged_obs=prev["privileged_obs"],
                                     next_privileged_obs=priv_obs,
+                                    costs=prev["costs"],
                                 )
                             )
                         pending.append(
@@ -1891,6 +2195,7 @@ class NinoAIGazeboEnv:
                                 "truncated": False if safety_hold_abort else info.truncated,
                                 "stalled": info.stalled,
                                 "privileged_obs": priv_obs,
+                                "costs": step_costs,
                             }
                         )
 
@@ -1931,6 +2236,7 @@ class NinoAIGazeboEnv:
                             tr_built,
                             privileged_obs=last_item["privileged_obs"],
                             next_privileged_obs=last_item["privileged_obs"],
+                            costs=last_item["costs"],
                         )
                     )
 
@@ -1945,6 +2251,17 @@ class NinoAIGazeboEnv:
                         start_sim_s=self._episode_start_s,
                         end_sim_s=last_stamp_s,
                     )
+                    end_window_s = max(last_stamp_s, self._episode_start_s) + 1e-9
+                    imu_samples_snap = [
+                        s
+                        for s in self.imu_tracker._samples
+                        if self._episode_start_s - 1e-9 <= s.stamp_s <= end_window_s
+                    ]
+                    drive_samples_snap = [
+                        s
+                        for s in self._drive_diag_tracker._samples
+                        if self._episode_start_s - 1e-9 <= s.sim_time_s <= end_window_s
+                    ]
                 succeeded_attempt = True
             except (TimeoutError, RuntimeError) as exc:
                 last_exc = exc
@@ -1979,9 +2296,25 @@ class NinoAIGazeboEnv:
             truth_ct_max_m_override=episode_truth_ct_max_m,
             step_dts_s=step_dts,
             drive_metrics=drive_m,
+            imu_samples=imu_samples_snap,
+            drive_samples=drive_samples_snap,
+            step_stamps_s=step_stamps,
+            feasibility_spec=self.feasibility_spec,
+            wheel_radius_m=self.envelope.wheel_radius_l_m,
         )
         metrics["world_key"] = world_key
         metrics["episode_id"] = ep_id
+        if step_costs_list:
+            costs_arr = np.asarray(step_costs_list, dtype=np.float64)
+            metrics["mean_cost_ct"] = float(np.mean(costs_arr[:, 0]))
+            metrics["mean_cost_shock"] = float(np.mean(costs_arr[:, 1]))
+            metrics["mean_cost_sat"] = float(np.mean(costs_arr[:, 2]))
+            metrics["mean_cost_speed"] = float(np.mean(costs_arr[:, 3]))
+        else:
+            metrics["mean_cost_ct"] = 0.0
+            metrics["mean_cost_shock"] = 0.0
+            metrics["mean_cost_sat"] = 0.0
+            metrics["mean_cost_speed"] = 0.0
         return transitions, metrics
 
     def evaluate_episode(
